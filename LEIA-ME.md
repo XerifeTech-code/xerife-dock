@@ -4,6 +4,11 @@ Dock, barra superior, Launchpad, Spotlight, Mission Control e Quick Look no esti
 
 Criado por **Xerife Tech** · [youtube.com/@xerifetech](https://www.youtube.com/@xerifetech)
 
+## Correções da versão 1.2.1
+
+- Cantos da dock perfeitamente arredondados em todos os PCs: o vidro desfocado não deixa mais um quadrado escuro (sombra) passando para fora dos cantos.
+- Com os "Efeitos de transparência" do Windows desligados, a dock usa um fundo sólido arredondado em vez de um bloco preto.
+
 ## Novidades da versão 1.2 (macOS Sequoia e Tahoe)
 - **Notificações estilo macOS:** banners de vidro no canto superior direito e Central de Notificações nova (clique no relógio), com os avisos dos outros apps (WhatsApp, e-mail, Windows…) agrupados por app.
 - **Foco:** Não Perturbe, Trabalho, Jogo, Dormir e Pessoal. Opcionalmente silencia os avisos do Windows e troca para o perfil do mesmo nome.

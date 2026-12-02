@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -1296,7 +1296,7 @@ namespace XerifeDock
                     full = r.Left <= mon.Left && r.Top <= mon.Top && r.Right >= mon.Right && r.Bottom >= mon.Bottom;
             }
             if (full && !fullscreenHidden) { fullscreenHidden = true; win.Hide(); pill.SetVisible(false); }
-            else if (!full && fullscreenHidden) { fullscreenHidden = false; pill.SetVisible(!st.Lite); win.Show(); lastPx = int.MinValue; StartAnim(); }
+            else if (!full && fullscreenHidden) { fullscreenHidden = false; pill.SetVisible(UseGlass()); win.Show(); lastPx = int.MinValue; StartAnim(); }
         }
 
         // ───────────────────────── painéis ─────────────────────────
@@ -1701,9 +1701,13 @@ namespace XerifeDock
         }
 
         // ───────────────────────── tema ─────────────────────────
+        bool transp = Native.TransparencyOn();
+        bool UseGlass() { return !st.Lite && transp; }
+
         void CheckTheme()
         {
-            bool l = Theme.Light;
+            bool l = Theme.Light, g = Native.TransparencyOn();
+            if (g != transp) { transp = g; if (l == light) ApplyTheme(); }
             if (l != light)
             {
                 light = l; ApplyTheme();
@@ -1717,9 +1721,9 @@ namespace XerifeDock
         void ApplyTheme()
         {
             // opacidade ajustável; no modo leve (sem vidro) o fundo fica mais sólido
-            double k = st.BgOpacityPct / 100.0 * (st.Lite ? 1.8 : 1.0);
+            double k = st.BgOpacityPct / 100.0 * (UseGlass() ? 1.0 : 1.8);
             Func<int, byte> A = a => (byte)Math.Max(0, Math.Min(255, a * k));
-            if (pill != null) pill.SetVisible(!st.Lite && !fullscreenHidden);
+            if (pill != null) pill.SetVisible(UseGlass() && !fullscreenHidden);
             bool liquid = Theme.Liquid;
             pillBg.BorderThickness = new Thickness(liquid ? 1.2 : 1);
             if (light)

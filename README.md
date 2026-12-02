@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-1.2.0-0A84FF?style=for-the-badge" alt="Versão 1.2.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-1.2.1-0A84FF?style=for-the-badge" alt="Versão 1.2.1">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows" alt="Windows 10 e 11">
   <img src="https://img.shields.io/badge/idioma-pt--BR-34C759?style=for-the-badge" alt="Português do Brasil">
   <img src="https://img.shields.io/badge/pre%C3%A7o-gr%C3%A1tis-FF9500?style=for-the-badge" alt="Grátis">

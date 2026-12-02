@@ -18,7 +18,7 @@ namespace XerifeDock
     /// <summary>Tela de Configurações do Xerife Dock (estilo Ajustes do macOS, tudo em pt-BR).</summary>
     public class SettingsWindow : Window
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         readonly DockController dock;
         readonly Settings st;
         readonly StackPanel content = new StackPanel { Margin = new Thickness(28, 18, 28, 28) };

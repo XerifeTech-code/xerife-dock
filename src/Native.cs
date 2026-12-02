@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -352,6 +352,18 @@ namespace XerifeDock
 
         /// <summary>Windows 11 (build 22000+)? No Windows 10 não há acrílico/Mica nativos: os painéis usam fundo sólido.</summary>
         public static readonly bool IsWin11 = ReadBuild() >= 22000;
+        [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+
+        /// <summary>"Efeitos de transparência" do Windows ligados? Desligados, o desfoque vira um bloco sólido.</summary>
+        public static bool TransparencyOn()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                { object v = k == null ? null : k.GetValue("EnableTransparency"); return !(v is int) || (int)v != 0; }
+            }
+            catch { return true; }
+        }
         static int ReadBuild()
         {
             try

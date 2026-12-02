@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -33,6 +33,16 @@ namespace XerifeDock
                 };
                 src = new HwndSource(p);
                 hwnd = src.Handle;
+                src.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;   // sem fundo preto por baixo do vidro
+                int noAnim = 1; Native.DwmSetWindowAttribute(hwnd, 3, ref noAnim, 4);             // sem animação/transição do Windows
+                if (Native.IsWin11)
+                {
+                    // No Windows 11 o desfoque nem sempre respeita a região recortada (em alguns PCs aparece
+                    // um quadrado escuro nos cantos). Lá quem arredonda é o próprio Windows, e o vidro fica
+                    // um pouco para dentro da pílula, de modo que nenhum canto reto sobra para fora.
+                    int corner = 2; Native.DwmSetWindowAttribute(hwnd, 33, ref corner, 4);       // cantos arredondados do Windows
+                    int noBorder = unchecked((int)0xFFFFFFFE); Native.DwmSetWindowAttribute(hwnd, 34, ref noBorder, 4);   // sem borda
+                }
                 Native.EnableBlur(hwnd);
                 Native.ShowWindow(hwnd, 4);
                 d = Dispatcher.CurrentDispatcher;
@@ -62,8 +72,22 @@ namespace XerifeDock
         {
             int ax, ay, aw, ah, ar;
             lock (lk) { ax = x; ay = y; aw = w; ah = h; ar = r; pending = false; }
-            Native.SetWindowPos(Hwnd, IntPtr.Zero, ax, ay, aw, ah, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
-            Native.SetWindowRgn(Hwnd, Native.CreateRoundRectRgn(0, 0, aw + 1, ah + 1, ar, ar), true);
+            if (Native.IsWin11)
+            {
+                // canto do Windows (8 px a 100%) encaixado dentro do canto da pílula (raio ar/2)
+                double scale = 1;
+                try { scale = Native.GetDpiForWindow(Hwnd) / 96.0; } catch { }
+                double winR = 8 * scale, pillR = ar / 2.0;
+                int d = (int)Math.Ceiling(Math.Max(0, pillR - winR) * 0.2929) + 1;
+                d = Math.Min(d, Math.Min(aw, ah) / 2 - 1);
+                if (d < 0) d = 0;
+                Native.SetWindowPos(Hwnd, IntPtr.Zero, ax + d, ay + d, aw - 2 * d, ah - 2 * d, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+            }
+            else
+            {
+                Native.SetWindowPos(Hwnd, IntPtr.Zero, ax, ay, aw, ah, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+                Native.SetWindowRgn(Hwnd, Native.CreateRoundRectRgn(0, 0, aw + 1, ah + 1, ar, ar), true);
+            }
         }
 
         public void SetVisible(bool v)
