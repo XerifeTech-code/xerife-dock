@@ -1,0 +1,20 @@
+Xerife Dock — Licença de uso
+Copyright (c) 2026 Xerife Tech · youtube.com/@xerifetech
+
+O Xerife Dock é GRATUITO.
+
+Você pode:
+  • usar em quantos computadores quiser, em casa ou no trabalho;
+  • compartilhar o instalador ou a versão portátil, sem modificar os arquivos,
+    desde que mantenha o crédito "Criado por Xerife Tech".
+
+Você não pode:
+  • vender o Xerife Dock, cobrar por ele ou incluí-lo em pacotes pagos;
+  • distribuir versões modificadas como se fossem a original.
+
+O programa é fornecido "como está", sem garantias de qualquer tipo. O autor não se
+responsabiliza por danos decorrentes do uso.
+
+O Xerife Dock não é afiliado à Apple Inc. "macOS", "Mac", "Launchpad", "Spotlight",
+"Mission Control" e "Quick Look" são marcas da Apple Inc., citadas apenas para
+descrever o estilo. Os ícones e o visual do Xerife Dock são criações próprias.

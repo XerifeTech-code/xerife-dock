@@ -1,0 +1,16 @@
+# arquivos gerados pelo compilar.bat (vão para a página de Releases)
+bin/
+bin-net8/
+obj/
+*.log
+
+# instalador offline do .NET Framework 4.8 (arquivo da Microsoft, 115 MB): baixe à parte
+redist/
+
+# configurações locais
+.claude/
+
+# script local de login
+login-github.ps1
+enviar-partes.ps1
+corrigir-github.ps1
