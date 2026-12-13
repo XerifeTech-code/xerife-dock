@@ -160,11 +160,13 @@ namespace XerifeDock
             });
         }
 
+        public static byte[] Wav(string name) { return Build(name); }
+
         static byte[] Build(string name)
         {
             const int rate = 44100;
             var rnd = new Random(7);
-            double dur = name == "lixeira" ? 0.75 : name == "poof" ? 0.3 : name == "mover" ? 0.22 : name == "alerta" ? 1.6 : name == "aviso" ? 0.45 : 0.09;
+            double dur = name == "foto" ? 0.2 : name == "lixeira" ? 0.75 : name == "poof" ? 0.3 : name == "mover" ? 0.22 : name == "alerta" ? 1.6 : name == "aviso" ? 0.45 : name == "vidro" ? 0.7 : name == "batida" ? 0.22 : name == "erro" ? 0.38 : name == "conectar" || name == "desconectar" ? 0.4 : 0.09;
             int n = (int)(rate * dur);
             var s = new double[n];
             double lp = 0, phase = 0;
@@ -197,6 +199,31 @@ namespace XerifeDock
                         double tt = t % 0.5;
                         phase += 2 * Math.PI * 1046.5 / rate;
                         v = (Math.Sin(phase) + 0.4 * Math.Sin(phase * 3)) * Math.Exp(-tt * 10) * 0.6;
+                        break;
+                    case "foto":      // obturador: dois estalos curtos
+                        lp += (noise - lp) * 0.6;
+                        double c1 = Math.Exp(-t * 110), c2 = t > 0.075 ? Math.Exp(-(t - 0.075) * 80) : 0;
+                        v = lp * (c1 + c2 * 0.8) * 1.4;
+                        break;
+                    case "vidro":     // toque em copo de vidro: nota aguda com parciais que somem devagar
+                        phase += 2 * Math.PI * 1567.98 / rate;
+                        v = (Math.Sin(phase) * 0.7 + Math.Sin(phase * 2.76) * 0.22 * Math.Exp(-x * 9) + Math.Sin(phase * 5.4) * 0.08 * Math.Exp(-x * 20)) * Math.Exp(-x * 5.5) * 0.75;
+                        break;
+                    case "batida":    // "tink": toque metálico curtinho
+                        phase += 2 * Math.PI * 2093 / rate;
+                        v = (Math.Sin(phase) + 0.35 * Math.Sin(phase * 2.4)) * Math.Exp(-x * 11) * 0.6;
+                        break;
+                    case "erro":      // "funk": duas notas graves e abafadas
+                        double fe = t < 0.13 ? 233 : 196;
+                        phase += 2 * Math.PI * fe / rate;
+                        v = (Math.Sin(phase) + 0.5 * Math.Sin(phase * 2) + 0.2 * Math.Sin(phase * 3)) * Math.Exp(-(t < 0.13 ? t : t - 0.13) * 12) * 0.55;
+                        break;
+                    case "conectar":
+                    case "desconectar":   // duas notas subindo (conectar) ou descendo (desconectar)
+                        bool up = name == "conectar";
+                        double fc = (t < 0.14) == up ? 659.25 : 987.77;
+                        phase += 2 * Math.PI * fc / rate;
+                        v = (Math.Sin(phase) + 0.25 * Math.Sin(phase * 2)) * Math.Exp(-(t < 0.14 ? t : t - 0.14) * 8) * 0.55;
                         break;
                     default:          // pop
                         phase += 2 * Math.PI * (520 + 420 * x) / rate;

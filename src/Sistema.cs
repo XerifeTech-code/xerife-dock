@@ -298,6 +298,12 @@ namespace XerifeDock
                 k.SetValue("AppsUseLightTheme", dark ? 0 : 1, RegistryValueKind.DWord);
                 k.SetValue("SystemUsesLightTheme", dark ? 0 : 1, RegistryValueKind.DWord);
             }
+            Broadcast();
+        }
+
+        /// <summary>Avisa todos os programas que o tema/transparência mudou.</summary>
+        public static void Broadcast()
+        {
             IntPtr r;
             SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 1000, out r);
         }

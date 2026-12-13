@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -9,6 +9,30 @@ using System.Windows.Threading;
 
 namespace XerifeDock
 {
+    /// <summary>
+    /// Mola amortecida (como as animações "spring" do macOS): passa um pouquinho do ponto e assenta sem tremer.
+    /// Bounce 0 = sem passar do ponto; 0.15 a 0.3 = o jeito do Mac.
+    /// </summary>
+    public class Spring : EasingFunctionBase
+    {
+        public double Bounce { get; set; }
+        public Spring() { Bounce = 0.18; }
+        protected override double EaseInCore(double t)
+        {
+            // resposta de um oscilador sub-amortecido normalizada para terminar exatamente em 1
+            double zeta = 1 - Math.Max(0, Math.Min(0.9, Bounce)) * 1.4;
+            if (zeta < 0.25) zeta = 0.25;
+            double w = 9.5;
+            double wd = w * Math.Sqrt(Math.Max(1e-6, 1 - zeta * zeta));
+            Func<double, double> x = s => 1 - Math.Exp(-zeta * w * s) * (Math.Cos(wd * s) + zeta * w / wd * Math.Sin(wd * s));
+            double end = x(1);
+            return t >= 1 ? 1 : x(t) / end;
+        }
+        protected override Freezable CreateInstanceCore() { return new Spring { Bounce = Bounce }; }
+        /// <summary>Mola pronta para usar como saída (EaseIn = curva acima, que é o que a mola já é).</summary>
+        public static Spring Out(double bounce) { return new Spring { Bounce = bounce, EasingMode = EasingMode.EaseIn }; }
+    }
+
     /// <summary>
     /// Painel flutuante com vidro acrílico nativo do Windows 11 (GPU), cantos arredondados,
     /// animação de entrada/saída e fechamento por Esc ou clique fora. Base do Spotlight, pilhas e prévias.
@@ -27,7 +51,7 @@ namespace XerifeDock
             Title = title; ShowInTaskbar = false; Topmost = true;
             ResizeMode = ResizeMode.NoResize; WindowStyle = WindowStyle.SingleBorderWindow;
             Background = Brushes.Transparent;
-            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+            FontFamily = Theme.UiFont;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(0), UseAeroCaptionButtons = false });
             SourceInitialized += delegate
             {
@@ -59,7 +83,7 @@ namespace XerifeDock
             {
                 if (!Native.IsWin11) return new SolidColorBrush(Theme.Light ? Color.FromArgb(250, 244, 244, 247) : Color.FromArgb(250, 32, 32, 36));
                 if (Theme.Liquid) return Glass.Fill(Theme.Light, 0.62);   // vidro líquido: mais transparente, com reflexo no topo
-                return new SolidColorBrush(Theme.Light ? Color.FromArgb(60, 255, 255, 255) : Color.FromArgb(70, 14, 14, 20));
+                return new SolidColorBrush(Theme.Light ? Color.FromArgb(Glass.Alpha(60), 255, 255, 255) : Color.FromArgb(Glass.Alpha(70), 14, 14, 20));
             }
         }
 
@@ -85,7 +109,7 @@ namespace XerifeDock
             keyWatch.Start();
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = ease });
-            var z = new DoubleAnimation(0.9, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.2 } };
+            var z = new DoubleAnimation(0.9, 1, TimeSpan.FromMilliseconds(360)) { EasingFunction = Spring.Out(0.16) };
             zoom.BeginAnimation(ScaleTransform.ScaleXProperty, z);
             zoom.BeginAnimation(ScaleTransform.ScaleYProperty, z);
         }

@@ -61,6 +61,12 @@ namespace XerifeDock
             return IconLook.Apply(MacIconRaw(target, name, px));
         }
 
+        /// <summary>O ícone já está pronto no cache do disco? (então carregar é rápido e pode ser na hora)</summary>
+        public static bool IsCached(string target, int px = Px)
+        {
+            try { return File.Exists(Path.Combine(CacheDir, Hash(target + "|" + px + "|" + Version) + ".png")); } catch { return false; }
+        }
+
         static BitmapSource MacIconRaw(string target, string name, int px)
         {
             var ov = Override(name, target);

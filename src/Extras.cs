@@ -340,6 +340,8 @@ namespace XerifeDock
             }
             sp.Children.Add(grid);
 
+            if (DockController.Instance == null || DockController.Instance.St.CenterWidgets) outer.Children.Add(Widgets());
+
             var more = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
             more.Children.Add(Row("Notificações do Windows", "Win+N", () => { Dismiss(); Keys.Press(Keys.Win, (byte)'N'); }));
             more.Children.Add(Row("Configurações de notificações…", null, () => { Dismiss(); DockController.Instance.OpenSettings("Notificações"); }));
@@ -351,12 +353,134 @@ namespace XerifeDock
             Root.Children.Add(new ScrollViewer { Content = outer, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = (w.Bottom - w.Top) / dpi / Math.Max(1, UiScale) * 0.86 });
         }
 
+        // ── widgets da Central (como no macOS): clima, bateria e lembretes do dia ──
+        Brush WidgetBg { get { return new SolidColorBrush(Theme.Light ? Color.FromArgb(120, 255, 255, 255) : Color.FromArgb(34, 255, 255, 255)); } }
+
+        Border Tile(UIElement child, double h)
+        {
+            return new Border { CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 10, 14, 10), Height = h, Background = WidgetBg, Child = child };
+        }
+
+        FrameworkElement Widgets()
+        {
+            var st = DockController.Instance.St;
+            var root = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) }); row.ColumnDefinitions.Add(new ColumnDefinition());
+
+            // clima: cor do céu conforme o tempo
+            var wsp = new StackPanel();
+            Brush sky = new LinearGradientBrush(Color.FromRgb(72, 139, 230), Color.FromRgb(38, 92, 184), 90);
+            if (string.IsNullOrWhiteSpace(st.WeatherCity))
+            {
+                wsp.Children.Add(new TextBlock { Text = "Clima", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold });
+                wsp.Children.Add(new TextBlock { Text = "Clique para escolher a cidade", Foreground = Brushes.White, Opacity = 0.85, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
+            }
+            else
+            {
+                var wi = Weather.Get(st.WeatherCity, () => Dispatcher.BeginInvoke(new Action(() => { if (IsVisible) Build(); })));
+                bool night = DateTime.Now.Hour < 6 || DateTime.Now.Hour >= 18;
+                if (night) sky = new LinearGradientBrush(Color.FromRgb(36, 44, 92), Color.FromRgb(14, 18, 44), 90);
+                else if (wi != null && wi.Ok && (wi.Desc.Contains("Chuva") || wi.Desc.Contains("Nublado") || wi.Desc.Contains("Garoa"))) sky = new LinearGradientBrush(Color.FromRgb(120, 134, 156), Color.FromRgb(74, 86, 108), 90);
+                wsp.Children.Add(new TextBlock { Text = wi != null && wi.Ok ? wi.City : st.WeatherCity, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                wsp.Children.Add(new TextBlock { Text = wi != null && wi.Ok ? Math.Round(wi.Temp) + "°" : "…", Foreground = Brushes.White, FontSize = 32, FontWeight = FontWeights.Light, Margin = new Thickness(0, -2, 0, -2) });
+                wsp.Children.Add(new TextBlock { Text = wi == null ? "Carregando" : wi.Ok ? wi.Desc + " · " + Math.Round(wi.Max) + "° " + Math.Round(wi.Min) + "°" : wi.Desc, Foreground = Brushes.White, Opacity = 0.9, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
+            }
+            var weather = Tile(wsp, 108); weather.Background = sky;
+            row.Children.Add(Clickable(weather, () =>
+            {
+                string c = InputBox.Ask(this, "Clima", "Cidade para o clima:", st.WeatherCity);
+                if (c != null) { st.WeatherCity = c.Trim(); st.Save(); Build(); }
+            }, 16));
+
+            // bateria (ou energia na tomada)
+            var bsp = new StackPanel();
+            int pct; bool chg; int left;
+            bool hasBat = Power.Battery(out pct, out chg, out left);
+            bsp.Children.Add(new TextBlock { Text = hasBat ? "Bateria" : "Energia", Foreground = Fg, FontWeight = FontWeights.SemiBold });
+            var ring = new Grid { Width = 52, Height = 52, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+            ring.Children.Add(new System.Windows.Shapes.Ellipse { Stroke = new SolidColorBrush(Color.FromArgb(50, 128, 128, 128)), StrokeThickness = 5 });
+            double frac = hasBat ? pct / 100.0 : 1;
+            var arcColor = !hasBat || chg ? Color.FromRgb(48, 209, 88) : pct <= 20 ? Color.FromRgb(255, 69, 58) : Color.FromRgb(48, 209, 88);
+            var arc = new System.Windows.Shapes.Path { Stroke = new SolidColorBrush(arcColor), StrokeThickness = 5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            double a = Math.Min(359.9, frac * 360) * Math.PI / 180, r = 23.5;
+            var fig = new PathFigure { StartPoint = new Point(26, 26 - r) };
+            fig.Segments.Add(new ArcSegment(new Point(26 + r * Math.Sin(a), 26 - r * Math.Cos(a)), new Size(r, r), 0, a > Math.PI, SweepDirection.Clockwise, true));
+            arc.Data = new PathGeometry(new[] { fig });
+            ring.Children.Add(arc);
+            ring.Children.Add(new TextBlock { Text = hasBat ? (chg ? "⚡" : pct + "%") : "🔌", Foreground = Fg, FontSize = hasBat && !chg ? 12 : 16, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            var brow = new StackPanel { Orientation = Orientation.Horizontal };
+            brow.Children.Add(ring);
+            brow.Children.Add(new TextBlock { Text = !hasBat ? "Na tomada" : chg ? pct + "%\nCarregando" : left > 0 ? pct + "%\n" + (left / 60) + "h" + (left % 60).ToString("00") + " restantes" : pct + "%", Foreground = Sub, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 6, 0, 0) });
+            bsp.Children.Add(brow);
+            var bat = Tile(bsp, 108);
+            Grid.SetColumn(bat, 2);
+            row.Children.Add(bat);
+            root.Children.Add(row);
+
+            // lembretes do dia
+            var rsp = new StackPanel();
+            var rh = new Grid();
+            rh.Children.Add(new TextBlock { Text = "Lembretes", Foreground = new SolidColorBrush(Color.FromRgb(255, 159, 10)), FontWeight = FontWeights.SemiBold });
+            rh.Children.Add(new Border { HorizontalAlignment = HorizontalAlignment.Right, Child = Clickable(new TextBlock { Text = "+ Novo", Foreground = Sub, Margin = new Thickness(6, 1, 6, 1) }, () =>
+            {
+                string t = InputBox.Ask(this, "Lembretes", "Novo lembrete:", "");
+                if (!string.IsNullOrWhiteSpace(t)) { var l = Reminders.Load(); l.Add(new Reminders.Item { Text = t.Trim() }); Reminders.Save(l); Build(); }
+            }, 6) });
+            rsp.Children.Add(rh);
+            var items = Reminders.Load();
+            if (items.Count == 0) rsp.Children.Add(new TextBlock { Text = "Nada para hoje.", Foreground = Sub, FontSize = 12, Margin = new Thickness(0, 6, 0, 2) });
+            foreach (var it in items.Take(8))
+            {
+                var item = it;
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+                var dot = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), Margin = new Thickness(0, 0, 8, 0),
+                    BorderBrush = new SolidColorBrush(item.Done ? Color.FromRgb(255, 159, 10) : Color.FromArgb(150, 128, 128, 128)),
+                    Background = item.Done ? new SolidColorBrush(Color.FromRgb(255, 159, 10)) : Brushes.Transparent };
+                line.Children.Add(dot);
+                var tb = new TextBlock { Text = item.Text, Foreground = Fg, Opacity = item.Done ? 0.5 : 1, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 280 };
+                if (item.Done) tb.TextDecorations = TextDecorations.Strikethrough;
+                line.Children.Add(tb);
+                rsp.Children.Add(Clickable(line, () => { item.Done = !item.Done; Reminders.Save(items); Build(); }, 6));
+            }
+            if (items.Any(i => i.Done))
+                rsp.Children.Add(new Border { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), Child = Clickable(new TextBlock { Text = "Limpar concluídos", Foreground = Sub, FontSize = 11.5, Margin = new Thickness(4, 1, 4, 1) }, () => { Reminders.Save(items.Where(i => !i.Done).ToList()); Build(); }, 6) });
+            root.Children.Add(new Border { CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 10, 14, 12), Background = WidgetBg, Child = rsp });
+            return root;
+        }
+
         FrameworkElement Row(string text, string hint, Action a)
         {
             var g = new Grid { Margin = new Thickness(8, 6, 8, 6) };
             g.Children.Add(new TextBlock { Text = text, Foreground = Fg });
             if (hint != null) g.Children.Add(new TextBlock { Text = hint, Foreground = Sub, HorizontalAlignment = HorizontalAlignment.Right });
             return Clickable(g, a, 7);
+        }
+    }
+
+    /// <summary>Lembretes simples da Central de Notificações (ficam em "lembretes.txt" na pasta de dados).</summary>
+    public static class Reminders
+    {
+        public class Item { public string Text = ""; public bool Done; }
+        static string File_ { get { return Path.Combine(Settings.Dir, "lembretes.txt"); } }
+
+        public static List<Item> Load()
+        {
+            var l = new List<Item>();
+            try
+            {
+                if (File.Exists(File_))
+                    foreach (var line in File.ReadAllLines(File_, Encoding.UTF8))
+                        if (line.Length > 2 && line[1] == '|') l.Add(new Item { Done = line[0] == '1', Text = line.Substring(2) });
+            }
+            catch { }
+            return l;
+        }
+
+        public static void Save(List<Item> l)
+        {
+            try { Directory.CreateDirectory(Settings.Dir); File.WriteAllLines(File_, l.Select(i => (i.Done ? "1|" : "0|") + i.Text.Replace("\r", " ").Replace("\n", " ")), new UTF8Encoding(false)); }
+            catch (Exception ex) { Program.Log("Lembretes: " + ex.Message); }
         }
     }
 

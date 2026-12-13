@@ -18,7 +18,7 @@ namespace XerifeDock
                 ResizeMode = ResizeMode.NoResize, Topmost = true, ShowInTaskbar = false,
                 WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                 Background = new SolidColorBrush(light ? Color.FromRgb(246, 246, 248) : Color.FromRgb(38, 38, 42)),
-                FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI")
+                FontFamily = Theme.UiFont
             };
             if (owner != null && owner.IsVisible) w.Owner = owner;
             var box = new TextBox { Text = initial ?? "", Margin = new Thickness(0, 8, 0, 12), Padding = new Thickness(6, 4, 6, 4), FontSize = 14 };

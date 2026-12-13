@@ -373,6 +373,8 @@ namespace XerifeDock
         public int MaxLengthPct = 100;         // comprimento máximo do Dock (% da tela)
         public int CornerPct = 100;            // arredondamento do fundo
         public int BgOpacityPct = 100;         // opacidade do fundo
+        public int GlassTint = 35;
+        public string AskAi = "chatgpt";       // assistente do "Pesquisar ou Perguntar" no Spotlight             // translucidez do vidro: 0 transparente … 100 tingido
         // Escala
         public bool AutoScale = true;          // ajusta tudo à resolução do monitor (1080p, 1440p, 4K, 8K, ultrawide…)
         public int UiScale = 100;              // escala manual (%)
@@ -395,6 +397,29 @@ namespace XerifeDock
         // Cantos ativos: nenhum | launchpad | mission | desktop | spotlight | notificacoes | bloquear
         public string HotTL = "nenhum", HotTR = "nenhum", HotBL = "nenhum", HotBR = "nenhum";
         public bool MacShortcuts = false;      // Ctrl+Q encerra o app da frente
+        public bool RealMenus = true;
+        public string WallpaperShuffle = "nao";  // nao | hora | dia: troca o papel sozinho
+        public string WallpaperShuffleKey = "";
+        public bool CenterWidgets = true;
+        public bool Gestures = false;
+        public string UiFontName = "segoe";
+        public bool OwnFinder = false;           // o ícone do Explorador no Dock abre o Finder do Xerife Dock     // segoe | inter            // gestos de três dedos no touchpad        // widgets (clima, bateria, lembretes) na Central de Notificações
+        public string WallpaperDesks = "";       // papel por Mesa: "guid>indice|guid>indice"
+        public string StackView = "auto";      // pilhas: auto | leque | grade | lista
+        public string StackSort = "data";      // pilhas: data | nome | tipo
+        public bool HighContrast = false;     // contraste aumentado: bordas fortes e vidro mais sólido
+        public string AppAccents = "";         // cor de destaque por app: "processo=cor|..."
+        public int SidebarIcons = 1;           // tamanho dos ícones da barra lateral do Finder: 0 pequeno, 1 médio, 2 grande
+        public bool MacSounds = false;         // sons do sistema no estilo Xerife (esquema de sons)
+        public string WallpaperVideo = "";       // papel em movimento: caminho do MP4 (vazio = desligado)
+        public bool WallpaperAccent = false;    // cor de destaque acompanha o papel
+        public string WallpaperPhotos = "";      // pasta de fotos da pessoa (vazio = não usa)
+        public string WallpaperScreens = "";     // papel por tela: "caminho do monitor>indice|..."
+        public bool AltCmd = false;            // Alt da esquerda funciona como ⌘ Command
+        public bool MacSwitcher = false;       // Alt+Tab vira o seletor de apps estilo ⌘Tab
+        public bool MacShots = true;           // Alt+Shift+3/4/5 = capturas estilo macOS
+        public string ShotsDir = "mesa";       // mesa | documentos | imagens | copiar
+        public bool ShotThumb = true;          // miniatura flutuante depois da captura          // barra superior com os menus de verdade do app (quando ele tem menu clássico)
         public bool QuickLook = true;          // Espaço no Explorador mostra a visualização rápida
         // Sistema
         public bool HideTaskbar = false;
@@ -457,17 +482,17 @@ namespace XerifeDock
                 s.MenuBarHeight = I("barra_altura", 30, 20, 60); s.MenuBarFont = I("barra_fonte", 13, 9, 22);
                 s.LaunchIconPct = I("launchpad_icones", 100, 50, 200); s.LaunchWidthPct = I("launchpad_largura", 84, 40, 100); s.LaunchHeightPct = I("launchpad_altura", 80, 40, 100);
                 s.Theme = S("tema", "auto", new[] { "auto", "claro", "escuro" }); s.DrawnIcons = B("icones_desenhados", true);
-                s.WindowFx = S("animacao_janelas", "genio", new[] { "genio", "escala", "nenhum" }); s.Lite = B("modo_leve", false);
-                s.WallpaperIndex = I("papel_pack", -1, -1, 50); s.WallpaperMode = S("papel_modo", "auto", new[] { "auto", "claro", "escuro", "horario" });
+                s.WindowFx = S("animacao_janelas", "genio", new[] { "genio", "sugar", "escala", "nenhum" }); s.Lite = B("modo_leve", false);
+                s.WallpaperIndex = I("papel_pack", -1, -1, 400); s.WallpaperMode = S("papel_modo", "auto", new[] { "auto", "claro", "escuro", "horario" });
                 s.MacCursor = B("cursor_mac", false);
                 s.HotTL = S("canto_sup_esq", "nenhum", corners); s.HotTR = S("canto_sup_dir", "nenhum", corners);
                 s.HotBL = S("canto_inf_esq", "nenhum", corners); s.HotBR = S("canto_inf_dir", "nenhum", corners);
-                s.MacShortcuts = B("atalhos_mac", false); s.QuickLook = B("visualizacao_rapida", true);
+                s.MacShortcuts = B("atalhos_mac", false); s.RealMenus = B("menus_reais", true); s.WallpaperShuffle = S("papel_embaralhar", "nao", new[] { "nao", "hora", "dia" }); s.WallpaperShuffleKey = S("papel_embaralhar_chave", "", null); s.WallpaperDesks = S("papel_mesas", "", null); s.CenterWidgets = B("central_widgets", true); s.Gestures = B("gestos_touchpad", false); s.UiFontName = S("fonte", "segoe", new[] { "segoe", "inter" }); s.OwnFinder = B("finder_proprio", false); s.WallpaperScreens = S("papel_telas", "", null); s.WallpaperVideo = S("papel_video", "", null); s.HighContrast = B("contraste", false); s.StackView = S("pilha_ver", "auto", new[] { "auto", "leque", "grade", "lista" }); s.StackSort = S("pilha_ordem", "data", new[] { "data", "nome", "tipo" }); s.AppAccents = S("cor_por_app", "", null); s.SidebarIcons = I("icones_lateral", 1, 0, 2); s.MacSounds = B("sons_sistema", false); s.WallpaperAccent = B("papel_cor_destaque", false); s.WallpaperPhotos = S("papel_fotos", "", null); s.AltCmd = B("alt_comando", false); s.MacSwitcher = B("seletor_apps", false); s.MacShots = B("capturas_mac", true); s.ShotsDir = S("capturas_pasta", "mesa", new[] { "mesa", "documentos", "imagens", "copiar" }); s.ShotThumb = B("capturas_miniatura", true); s.QuickLook = B("visualizacao_rapida", true);
                 s.HideTaskbar = B("ocultar_barra", false); s.ChannelOpened = B("canal_aberto", false);
                 s.UpdateUrl = S("url_atualizacao", "", null); s.WallpaperOriginal = S("papel_original", "", null);
                 s.MenuBarStyle = S("barra_estilo", "reativa", new[] { "reativa", "vidro", "solida" });
                 s.AllMonitors = B("barra_todos_monitores", true); s.DockFollowsMouse = B("dock_segue_mouse", true);
-                s.GlassStyle = S("vidro", "liquido", new[] { "liquido", "classico" });
+                s.GlassStyle = S("vidro", "liquido", new[] { "liquido", "classico" }); s.GlassTint = I("vidro_tinta", 35, 0, 100); s.AskAi = S("ia_perguntar", "chatgpt", AskAI.Ids);
                 s.Accent = S("cor_destaque", "azul", XerifeDock.Theme.AccentNames);
                 s.Sounds = B("sons", true); s.MediaControl = B("midia", true);
                 s.Widgets = S("widgets", "", null); s.WeatherCity = S("clima_cidade", "", null);
@@ -502,10 +527,10 @@ namespace XerifeDock
                 w("launchpad_icones", LaunchIconPct); w("launchpad_largura", LaunchWidthPct); w("launchpad_altura", LaunchHeightPct);
                 w("tema", Theme); w("icones_desenhados", b(DrawnIcons)); w("animacao_janelas", WindowFx); w("modo_leve", b(Lite)); w("papel_pack", WallpaperIndex); w("papel_modo", WallpaperMode); w("cursor_mac", b(MacCursor));
                 w("canto_sup_esq", HotTL); w("canto_sup_dir", HotTR); w("canto_inf_esq", HotBL); w("canto_inf_dir", HotBR);
-                w("atalhos_mac", b(MacShortcuts)); w("visualizacao_rapida", b(QuickLook));
+                w("atalhos_mac", b(MacShortcuts)); w("menus_reais", b(RealMenus)); w("papel_embaralhar", WallpaperShuffle); w("papel_embaralhar_chave", WallpaperShuffleKey); w("papel_mesas", WallpaperDesks); w("central_widgets", b(CenterWidgets)); w("gestos_touchpad", b(Gestures)); w("fonte", UiFontName); w("finder_proprio", b(OwnFinder)); w("papel_telas", WallpaperScreens); w("papel_video", WallpaperVideo); w("contraste", b(HighContrast)); w("pilha_ver", StackView); w("pilha_ordem", StackSort); w("cor_por_app", AppAccents); w("icones_lateral", SidebarIcons.ToString()); w("sons_sistema", b(MacSounds)); w("papel_cor_destaque", b(WallpaperAccent)); w("papel_fotos", WallpaperPhotos); w("alt_comando", b(AltCmd)); w("seletor_apps", b(MacSwitcher)); w("capturas_mac", b(MacShots)); w("capturas_pasta", ShotsDir); w("capturas_miniatura", b(ShotThumb)); w("visualizacao_rapida", b(QuickLook));
                 w("ocultar_barra", b(HideTaskbar)); w("canal_aberto", b(ChannelOpened)); w("url_atualizacao", UpdateUrl); w("papel_original", WallpaperOriginal);
                 w("barra_estilo", MenuBarStyle); w("barra_todos_monitores", b(AllMonitors)); w("dock_segue_mouse", b(DockFollowsMouse));
-                w("vidro", GlassStyle); w("cor_destaque", Accent); w("sons", b(Sounds)); w("midia", b(MediaControl));
+                w("vidro", GlassStyle); w("vidro_tinta", GlassTint); w("ia_perguntar", AskAi); w("cor_destaque", Accent); w("sons", b(Sounds)); w("midia", b(MediaControl));
                 w("widgets", Widgets); w("clima_cidade", WeatherCity); w("stage_manager", b(StageManager)); w("apps_recentes", b(RecentApps)); w("historico_clip", b(ClipboardHistory));
                 w("atalho_spotlight", HkSpotlight); w("atalho_launchpad", HkLaunchpad); w("atalho_mission", HkMission); w("atalho_clip", HkClipboard);
                 w("banners", b(Banners)); w("avisos_apps", b(AppNotifications)); w("banners_apps", b(AppBanners)); w("banner_segundos", BannerSeconds);

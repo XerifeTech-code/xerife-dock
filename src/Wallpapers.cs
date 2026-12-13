@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -18,16 +19,65 @@ namespace XerifeDock
     {
         static readonly string[] Base = { "Colinas", "Pétalas", "Ondas", "Costa", "Dunas", "Ilha", "Aurora", "Cores", "Esferas", "Horizonte", "Seda", "Grafite" };
         /// <summary>0–11: primeira leva (vetorial); 12–21: estilo macOS recente (profundidade, brilho, seda).</summary>
-        public static readonly string[] Names = Base.Concat(WallpaperPack2.Names).ToArray();
+        public static readonly string[] Names = Base.Concat(WallpaperPack2.Names).Concat(WallpaperPack2.MinimalNames).Concat(WallpaperPack2.ColorNames).Concat(WallpaperPack2.VividNames).Concat(Paisagens.Names).ToArray();
+        static int MinStart { get { return Base.Length + WallpaperPack2.Names.Length; } }
+        static int ColorStart { get { return MinStart + WallpaperPack2.MinimalNames.Length; } }
+        static int VividStart { get { return ColorStart + WallpaperPack2.ColorNames.Length; } }
+        /// <summary>Paisagens com cara de foto (geradas com IA local e ampliadas para 4K): vêm como arquivo junto do programa.</summary>
+        public static int PhotoStart { get { return VividStart + WallpaperPack2.VividNames.Length; } }
         /// <summary>Ordem de exibição: os novos primeiro.</summary>
-        public static int[] DisplayOrder { get { return Enumerable.Range(Base.Length, WallpaperPack2.Names.Length).Concat(Enumerable.Range(0, Base.Length)).ToArray(); } }
+        public static int[] DisplayOrder { get { int n2 = WallpaperPack2.Names.Length; return new[] { BridgeSunset, BridgeDay }.Concat(Enumerable.Range(VividStart, WallpaperPack2.VividNames.Length)).Concat(Enumerable.Range(PhotoStart, Paisagens.Names.Length)).Concat(Enumerable.Range(ColorStart, WallpaperPack2.ColorNames.Length)).Concat(Enumerable.Range(MinStart, WallpaperPack2.MinimalNames.Length)).Concat(Enumerable.Range(Base.Length, n2 - 2)).Concat(Enumerable.Range(0, Base.Length)).ToArray(); } }
+
+        /// <summary>Os dois papéis da ponte: no modo "por horário" eles formam um ciclo de 4 fases ao longo do dia.</summary>
+        public static int BridgeSunset { get { return Base.Length + 10; } }
+        public static int BridgeDay { get { return Base.Length + 11; } }
+
+        /// <summary>Qual papel/variante usar agora (a ponte troca entre dia, pôr do sol, fim de tarde e noite).</summary>
+        static void Pick(Settings st, out int index, out bool dark) { Pick(st, st.WallpaperIndex, out index, out dark); }
+
+        static void Pick(Settings st, int chosen, out int index, out bool dark)
+        {
+            index = chosen; dark = DarkFor(st);
+            if (st.WallpaperMode == "horario" && (index == BridgeSunset || index == BridgeDay))
+            {
+                int h = DateTime.Now.Hour;
+                if (h >= 7 && h < 16) { index = BridgeDay; dark = false; }          // dia
+                else if (h >= 16 && h < 19) { index = BridgeSunset; dark = false; } // pôr do sol
+                else if (h >= 19 && h < 21) { index = BridgeDay; dark = true; }      // fim de tarde
+                else { index = BridgeSunset; dark = true; }                          // noite
+            }
+        }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SpiStr(uint a, uint p, StringBuilder s, uint w);
         [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SpiSet(uint a, uint p, string s, uint w);
 
         static string Folder { get { return Path.Combine(Settings.Dir, "papeis"); } }
 
+        /// <summary>Põe de novo um arquivo como papel (repinta a Área de Trabalho).</summary>
+        public static void Reapply(string file) { SpiSet(0x14, 0, file, 3); }
+
         public static string CurrentWallpaper() { var sb = new StringBuilder(520); SpiStr(0x73, 520, sb, 0); return sb.ToString(); }
+
+        /// <summary>"Embaralhar": a cada hora (ou dia) escolhe outro papel, sem repetir o atual. true se trocou.</summary>
+        public static bool Shuffle(Settings st)
+        {
+            if (st.WallpaperShuffle != "hora" && st.WallpaperShuffle != "dia") return false;
+            if (!string.IsNullOrEmpty(st.WallpaperPhotos)) { string k2 = st.WallpaperShuffle == "hora" ? DateTime.Now.ToString("yyyyMMddHH") : DateTime.Now.ToString("yyyyMMdd"); if (k2 == st.WallpaperShuffleKey) return false; st.WallpaperShuffleKey = k2; st.Save(); Apply(st); return true; }
+            string key = st.WallpaperShuffle == "hora" ? DateTime.Now.ToString("yyyyMMddHH") : DateTime.Now.ToString("yyyyMMdd");
+            if (key == st.WallpaperShuffleKey) return false;
+            bool first = string.IsNullOrEmpty(st.WallpaperShuffleKey);
+            st.WallpaperShuffleKey = key;
+            if (!first || st.WallpaperIndex < 0)
+            {
+                var rnd = new Random();
+                int n;
+                do n = rnd.Next(Names.Length); while (n == st.WallpaperIndex && Names.Length > 1);
+                st.WallpaperIndex = n;
+            }
+            st.Save();
+            Apply(st);
+            return true;
+        }
 
         public static bool DarkFor(Settings st)
         {
@@ -35,9 +85,233 @@ namespace XerifeDock
             return st.WallpaperMode == "escuro" || (st.WallpaperMode == "auto" && !Theme.Light);
         }
 
+        // ── papel por Mesa e por tela ──
+        [ComImport, Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IDesktopWallpaper
+        {
+            void SetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitorID, [MarshalAs(UnmanagedType.LPWStr)] string wallpaper);
+            [return: MarshalAs(UnmanagedType.LPWStr)] string GetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitorID);
+            [return: MarshalAs(UnmanagedType.LPWStr)] string GetMonitorDevicePathAt(uint monitorIndex);
+            uint GetMonitorDevicePathCount();
+            void GetMonitorRECT([MarshalAs(UnmanagedType.LPWStr)] string monitorID, out RECT displayRect);
+            void SetBackgroundColor(uint color);
+            uint GetBackgroundColor();
+            void SetPosition(int position);
+            int GetPosition();
+        }
+        [ComImport, Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD")] class DesktopWallpaperClass { }
+
+        public class Screen { public string Id; public string Name; public RECT Rect; }
+
+        /// <summary>As telas como o Windows as vê para o papel de parede ("Tela 1", "Tela 2"…).</summary>
+        public static List<Screen> Screens()
+        {
+            var l = new List<Screen>();
+            try
+            {
+                var dw = (IDesktopWallpaper)new DesktopWallpaperClass();
+                uint n = dw.GetMonitorDevicePathCount();
+                for (uint i = 0; i < n; i++)
+                {
+                    string id = dw.GetMonitorDevicePathAt(i);
+                    RECT r; try { dw.GetMonitorRECT(id, out r); } catch { continue; }   // monitor desligado
+                    if (r.Right - r.Left <= 0) continue;
+                    l.Add(new Screen { Id = id, Rect = r });
+                }
+                l = l.OrderBy(x => x.Rect.Left).ThenBy(x => x.Rect.Top).ToList();
+                for (int i = 0; i < l.Count; i++) l[i].Name = "Tela " + (i + 1) + " (" + (l[i].Rect.Right - l[i].Rect.Left) + "×" + (l[i].Rect.Bottom - l[i].Rect.Top) + ")";
+            }
+            catch (Exception ex) { Program.Log("Telas: " + ex.Message); }
+            return l;
+        }
+
+        public static Dictionary<string, int> ParseMap(string s)
+        {
+            var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var part in (s ?? "").Split('|'))
+            {
+                int k = part.LastIndexOf('>'); int v;
+                if (k > 0 && int.TryParse(part.Substring(k + 1), out v) && v >= 0 && v < Names.Length) d[part.Substring(0, k)] = v;
+            }
+            return d;
+        }
+
+        public static string JoinMap(Dictionary<string, int> d) { return string.Join("|", d.Select(p => p.Key + ">" + p.Value)); }
+
+        /// <summary>Papel para uma tela na Mesa atual: escolha da tela, senão da Mesa, senão o geral.</summary>
+        public static int ChosenFor(Settings st, string screenId, Guid desk)
+        {
+            int v;
+            if (screenId != null && ParseMap(st.WallpaperScreens).TryGetValue(screenId, out v)) return v;
+            if (desk != Guid.Empty && ParseMap(st.WallpaperDesks).TryGetValue(desk.ToString("B"), out v)) return v;
+            return st.WallpaperIndex;
+        }
+
+        static bool HasOverrides(Settings st) { return ParseMap(st.WallpaperDesks).Count > 0 || ParseMap(st.WallpaperScreens).Count > 0; }
+
+        /// <summary>Aplica tela a tela (quando há escolha por Mesa ou por tela).</summary>
+        static bool ApplyPerScreen(Settings st)
+        {
+            var dw = (IDesktopWallpaper)new DesktopWallpaperClass();
+            Guid desk = VirtualDesktops.Current().Id;
+            bool any = false;
+            foreach (var sc in Screens())
+            {
+                int chosen = ChosenFor(st, sc.Id, desk);
+                if (chosen < 0 || chosen >= Names.Length) continue;
+                string file = FileFor(st, chosen, Math.Max(1280, sc.Rect.Right - sc.Rect.Left), Math.Max(720, sc.Rect.Bottom - sc.Rect.Top));
+                string cur = null; try { cur = dw.GetWallpaper(sc.Id); } catch { }
+                if (!string.Equals(cur, file, StringComparison.OrdinalIgnoreCase)) { dw.SetWallpaper(sc.Id, file); }
+                any = true;
+            }
+            return any;
+        }
+
+        /// <summary>Arquivo do papel agora. No modo dinâmico, perto do nascer e do pôr do sol mistura o claro e o escuro aos poucos.</summary>
+        static string FileFor(Settings st, int chosen, int w, int h)
+        {
+            int idx; bool dk; Pick(st, chosen, out idx, out dk);
+            if (st.WallpaperMode == "horario" && idx != BridgeSunset && idx != BridgeDay)
+            {
+                double t = SunDarkness(DateTime.Now);
+                if (t > 0.01 && t < 0.99) return EnsureBlend(idx, t, w, h);
+                dk = t >= 0.99;
+            }
+            return Ensure(idx, dk, w, h, Folder);
+        }
+
+        /// <summary>0 = dia claro, 1 = noite, valores no meio durante o amanhecer e o entardecer (em quartos, para reaproveitar os arquivos).</summary>
+        public static double SunDarkness(DateTime now)
+        {
+            double rise, set; SunTimes(now, out rise, out set);
+            double hr = now.Hour + now.Minute / 60.0, t;
+            if (hr < rise - 1 || hr > set + 1) t = 1;
+            else if (hr < rise + 0.5) t = 1 - (hr - (rise - 1)) / 1.5;
+            else if (hr > set - 0.5) t = (hr - (set - 0.5)) / 1.5;
+            else t = 0;
+            return Math.Round(Math.Max(0, Math.Min(1, t)) * 4) / 4;
+        }
+
+        /// <summary>Nascer e pôr do sol aproximados (hora local), pela data e pelo fuso horário do Windows.</summary>
+        public static void SunTimes(DateTime now, out double rise, out double set)
+        {
+            double off = TimeZoneInfo.Local.GetUtcOffset(now).TotalHours;
+            double lon = TimeZoneInfo.Local.BaseUtcOffset.TotalHours * 15;
+            double lat = TimeZoneInfo.Local.BaseUtcOffset.TotalHours <= -2 && TimeZoneInfo.Local.BaseUtcOffset.TotalHours >= -5 ? -15 : 40;   // Brasil ou hemisfério norte
+            double n = now.DayOfYear, decl = -23.44 * Math.Cos(2 * Math.PI / 365 * (n + 10)) * Math.PI / 180, phi = lat * Math.PI / 180;
+            double cosH = (Math.Sin(-0.833 * Math.PI / 180) - Math.Sin(phi) * Math.Sin(decl)) / (Math.Cos(phi) * Math.Cos(decl));
+            double H = Math.Acos(Math.Max(-1, Math.Min(1, cosH))) * 180 / Math.PI / 15;
+            double noon = 12 + (off - lon / 15);
+            rise = noon - H; set = noon + H;
+        }
+
+        static string EnsureBlend(int index, double t, int w, int h)
+        {
+            Directory.CreateDirectory(Folder);
+            string file = Path.Combine(Folder, "xerife_papel_" + (index + 1).ToString("00") + "_" + Slug(Names[index]) + "_dinamico" + (int)(t * 100) + "_" + w + "x" + h + ".jpg");
+            if (File.Exists(file)) return file;
+            Func<string, BitmapSource> load = p => { var bi = new BitmapImage(); bi.BeginInit(); bi.UriSource = new Uri(p); bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); bi.Freeze(); return bi; };
+            var day = load(Ensure(index, false, w, h, Folder));
+            var night = load(Ensure(index, true, w, h, Folder));
+            var dv = new DrawingVisual();
+            RenderOptions.SetBitmapScalingMode(dv, BitmapScalingMode.HighQuality);
+            using (var dc = dv.RenderOpen())
+            {
+                dc.DrawImage(day, new Rect(0, 0, w, h));
+                dc.PushOpacity(t);
+                dc.DrawImage(night, new Rect(0, 0, w, h));
+                dc.Pop();
+            }
+            var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            using (var fs = File.Create(file)) { var enc = new JpegBitmapEncoder { QualityLevel = 92 }; enc.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(rtb, PixelFormats.Bgr24, null, 0))); enc.Save(fs); }
+            return file;
+        }
+
+        // ── fotos da pasta da pessoa ──
+        static readonly string[] PhotoExt = { ".jpg", ".jpeg", ".png", ".bmp", ".webp" };
+
+        public static List<string> PhotoFiles(string folder)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return new List<string>();
+                return Directory.GetFiles(folder).Where(f => PhotoExt.Contains(Path.GetExtension(f).ToLowerInvariant())).OrderBy(f => f).ToList();
+            }
+            catch { return new List<string>(); }
+        }
+
+        /// <summary>Uma foto da pasta: troca a cada hora ou dia (conforme "Embaralhar"); sem embaralhar, fica a primeira.</summary>
+        static bool ApplyPhoto(Settings st)
+        {
+            var files = PhotoFiles(st.WallpaperPhotos);
+            if (files.Count == 0) return false;
+            string key = st.WallpaperShuffle == "hora" ? DateTime.Now.ToString("yyyyMMddHH") : st.WallpaperShuffle == "dia" ? DateTime.Now.ToString("yyyyMMdd") : "fixo";
+            int h = 17; foreach (char c in key) h = h * 31 + c;
+            string file = files[(h & 0x7fffffff) % files.Count];
+            string cur = CurrentWallpaper();
+            if (string.IsNullOrEmpty(st.WallpaperOriginal) && cur.IndexOf("xerife_papel", StringComparison.OrdinalIgnoreCase) < 0 && !files.Contains(cur)) { st.WallpaperOriginal = cur; st.Save(); }
+            if (string.Equals(cur, file, StringComparison.OrdinalIgnoreCase)) return true;
+            using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true))
+                if (k != null) { k.SetValue("WallpaperStyle", "10"); k.SetValue("TileWallpaper", "0"); }
+            SpiSet(0x14, 0, file, 3);
+            return true;
+        }
+
+        /// <summary>Cor de destaque que combina com o papel atual (a mais próxima das 8 do macOS).</summary>
+        public static string AccentFromWallpaper()
+        {
+            try
+            {
+                string f = CurrentWallpaper();
+                if (string.IsNullOrEmpty(f) || !File.Exists(f)) return null;
+                var bi = new BitmapImage(); bi.BeginInit(); bi.UriSource = new Uri(f); bi.DecodePixelWidth = 64; bi.CacheOption = BitmapCacheOption.OnLoad; bi.EndInit(); bi.Freeze();
+                var px = new FormatConvertedBitmap(bi, PixelFormats.Bgra32, null, 0);
+                int w = px.PixelWidth, h = px.PixelHeight; var buf = new byte[w * h * 4]; px.CopyPixels(buf, w * 4, 0);
+                double sx = 0, sy = 0, wsum = 0;
+                for (int i = 0; i < w * h; i++)
+                {
+                    double b = buf[i * 4] / 255.0, g = buf[i * 4 + 1] / 255.0, r = buf[i * 4 + 2] / 255.0;
+                    double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), d = max - min;
+                    if (d < 0.18 || max < 0.25) continue;
+                    double hue = max == r ? 60 * (((g - b) / d) % 6) : max == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+                    double wt = d * max;
+                    sx += Math.Cos(hue * Math.PI / 180) * wt; sy += Math.Sin(hue * Math.PI / 180) * wt; wsum += wt;
+                }
+                if (wsum < w * h * 0.02) return "grafite";   // papel quase sem cor
+                double hh = (Math.Atan2(sy, sx) * 180 / Math.PI + 360) % 360;
+                string best = "azul"; double bestD = 999;
+                foreach (var n in Theme.AccentNames)
+                {
+                    if (n == "grafite") continue;
+                    var c = Theme.AccentOf(n);
+                    double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0, max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), d = max - min;
+                    double hue = max == r ? 60 * (((g - b) / d) % 6) : max == g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+                    hue = (hue + 360) % 360;
+                    double dist = Math.Abs(hue - hh); if (dist > 180) dist = 360 - dist;
+                    if (dist < bestD) { bestD = dist; best = n; }
+                }
+                return best;
+            }
+            catch { return null; }
+        }
+
         /// <summary>Aplica o papel escolhido (se houver), na variante clara/escura certa.</summary>
         public static void Apply(Settings st)
         {
+            if (!string.IsNullOrEmpty(st.WallpaperPhotos)) { try { if (ApplyPhoto(st)) return; } catch (Exception ex) { Program.Log("Fotos: " + ex.Message); } }
+            if (HasOverrides(st))
+            {
+                try
+                {
+                    string cur0 = CurrentWallpaper();
+                    if (string.IsNullOrEmpty(st.WallpaperOriginal) && cur0.IndexOf("xerife_papel", StringComparison.OrdinalIgnoreCase) < 0) { st.WallpaperOriginal = cur0; st.Save(); }
+                    using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true))
+                        if (k != null) { k.SetValue("WallpaperStyle", "10"); k.SetValue("TileWallpaper", "0"); }
+                    if (ApplyPerScreen(st)) return;
+                }
+                catch (Exception ex) { Program.Log("Papel por tela: " + ex.Message); }
+            }
             if (st.WallpaperIndex < 0 || st.WallpaperIndex >= Names.Length) return;
             try
             {
@@ -45,7 +319,7 @@ namespace XerifeDock
                 if (string.IsNullOrEmpty(st.WallpaperOriginal) && cur.IndexOf("xerife_papel", StringComparison.OrdinalIgnoreCase) < 0) { st.WallpaperOriginal = cur; st.Save(); }
                 var mon = Native.Monitors().First().rcMonitor;
                 int w = Math.Max(1280, mon.Right - mon.Left), h = Math.Max(720, mon.Bottom - mon.Top);
-                string file = Ensure(st.WallpaperIndex, DarkFor(st), w, h, Folder);
+                string file = FileFor(st, st.WallpaperIndex, w, h);
                 if (string.Equals(cur, file, StringComparison.OrdinalIgnoreCase)) return;
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true))
                     if (k != null) { k.SetValue("WallpaperStyle", "10"); k.SetValue("TileWallpaper", "0"); }   // preencher
@@ -57,7 +331,7 @@ namespace XerifeDock
         /// <summary>Volta o papel de parede que a pessoa usava antes.</summary>
         public static void RestoreOriginal(Settings st)
         {
-            st.WallpaperIndex = -1; st.Save();
+            st.WallpaperIndex = -1; st.WallpaperDesks = ""; st.WallpaperScreens = ""; st.Save();
             if (!string.IsNullOrEmpty(st.WallpaperOriginal)) SpiSet(0x14, 0, st.WallpaperOriginal, 3);
         }
 
@@ -65,6 +339,8 @@ namespace XerifeDock
         public static string BundledFolder { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Papeis de Parede"); } }
 
         /// <summary>Papel pronto do pack que veio junto (se existir).</summary>
+        public static string BundledFile(int index, bool dark) { return Bundled(index, dark); }
+
         static string Bundled(int index, bool dark)
         {
             try
@@ -167,8 +443,27 @@ namespace XerifeDock
             return g;
         }
 
+        // miniaturas (Ajustes, prévias) ficam na memória: abrir a página de novo não redesenha os 32 temas
+        static readonly Dictionary<string, BitmapSource> thumbs = new Dictionary<string, BitmapSource>();
+
         public static BitmapSource Render(int index, bool dark, int w, int h)
         {
+            if (w * h > 400 * 260) return RenderNow(index, dark, w, h);
+            string key = index + (dark ? "e" : "c") + w + "x" + h;
+            BitmapSource b;
+            lock (thumbs) if (thumbs.TryGetValue(key, out b)) return b;
+            b = RenderNow(index, dark, w, h);
+            if (b != null && !b.IsFrozen && b.CanFreeze) b.Freeze();
+            lock (thumbs) thumbs[key] = b;
+            return b;
+        }
+
+        static BitmapSource RenderNow(int index, bool dark, int w, int h)
+        {
+            if (index >= PhotoStart) return Paisagens.Render(index - PhotoStart, dark, w, h);
+            if (index >= VividStart) return WallpaperPack2.RenderVivid(index - VividStart, dark, w, h);
+            if (index >= ColorStart) return WallpaperPack2.RenderColor(index - ColorStart, dark, w, h);
+            if (index >= MinStart) return WallpaperPack2.RenderMinimal(index - MinStart, dark, w, h);
             if (index >= Base.Length) return WallpaperPack2.Render(index - Base.Length, dark, w, h);
             var dv = new DrawingVisual();
             using (var dc = dv.RenderOpen())
@@ -346,6 +641,12 @@ namespace XerifeDock
                 vig.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.6));
                 vig.GradientStops.Add(new GradientStop(Color.FromArgb(dark ? (byte)90 : (byte)35, 0, 0, 0), 1));
                 dc.DrawRectangle(vig, null, R);
+                // 1.4: luz suave vinda do alto e grão fino (tira a cara de desenho chapado)
+                var topLight = new RadialGradientBrush { Center = new Point(0.3, 0.05), GradientOrigin = new Point(0.3, 0.05), RadiusX = 0.9, RadiusY = 0.8 };
+                topLight.GradientStops.Add(new GradientStop(Color.FromArgb(dark ? (byte)26 : (byte)60, 255, 255, 255), 0));
+                topLight.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
+                dc.DrawRectangle(topLight, null, R);
+                dc.DrawRectangle(WallpaperPack2.GrainBrush(dark), null, R);
             }
             var rtb = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
             rtb.Render(dv);

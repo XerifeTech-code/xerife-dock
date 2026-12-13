@@ -1,8 +1,44 @@
-# Xerife Dock 1.2
+# Xerife Dock 1.4
 
 Dock, barra superior, Launchpad, Spotlight, Mission Control e Quick Look no estilo dos Macs atuais, para Windows 10 e 11. É gratuito, leve e todo em português.
 
 Criado por **Xerife Tech** · [youtube.com/@xerifetech](https://www.youtube.com/@xerifetech)
+
+## Novidades da versão 1.4 (cara de macOS completa)
+
+- **Ajustes do Sistema:** a janela de configurações foi refeita como no Mac, com busca, cartão da sua conta e barra lateral com ícones coloridos. Páginas novas: Wi-Fi, Bluetooth, Rede, Som, Geral (armazenamento e itens de início), Acessibilidade, Telas, Bateria (modo de energia), Privacidade, Usuários, Teclado, Mouse e Impressoras.
+- **Sobre este PC** no menu do logo, no estilo do "Sobre este Mac", e **Monitor de Atividade** (CPU, memória, disco e rede, com "Encerrar").
+- **Menus de verdade** na barra superior: os menus do app da frente (Arquivo, Editar…) com atalhos, submenus e itens desligados.
+- **Itens Recentes** no menu do logo (apps e documentos) e **Compartilhar** nas capturas de tela.
+- **Teclado de Mac (opcional):** Alt funciona como ⌘ (Alt+C copia, Alt+Q fecha o app, Alt+H oculta…) e **Alt+Tab com seletor de apps** em vidro com ícones grandes.
+- **Capturas de tela como no Mac:** Alt+Shift+3 (tela inteira), Alt+Shift+4 (seleção; Espaço escolhe uma janela) e Alt+Shift+5 (barra de captura), com som, miniatura flutuante no canto e escolha da pasta.
+- **8 papéis de parede minimalistas** novos (Degradê Suave, Dunas Mínimas, Esfera, Curvas de Nível, Horizonte Calmo, Vidro Fosco, Arcos e Tom Único), em claro e escuro, e **Embaralhar** a cada hora ou todo dia.
+- **8 papéis coloridos** novos, no clima dos Macs, tablets e celulares atuais (Ondas de Cor, Pétalas, Fitas, Aurora, Bolhas, Prisma, Montanhas Coloridas e Redemoinho). São 40 temas no total, e todos são desenho próprio.
+- **Papel por Mesa e por tela:** em Papéis de Parede › "Aplicar o papel em", escolha um papel só para a Mesa atual ou só para um monitor. Ao trocar de Mesa, o papel dela entra sozinho.
+- **Finder:** janela de arquivos estilo Mac, com Favoritos, Locais e Etiquetas coloridas na barra lateral; vistas em Ícones, Lista, Colunas e Galeria; busca, voltar/avançar e Espaço para a Visualização Rápida. Fica no menu do logo e, se quiser, no lugar do Explorador no Dock (Ajustes › Dock).
+- **Widgets na Central de Notificações:** clima, bateria e lembretes do dia embaixo do calendário.
+- **Gestos de três dedos (opcional):** no touchpad de precisão, para cima abre o Mission Control, para baixo mostra as janelas do app e para os lados troca de Mesa (Ajustes › Mouse e Trackpad).
+- **Fonte Inter (opcional):** em Aparência › Fonte, a mais parecida com a do Mac que pode ser distribuída.
+- **Efeito "Sugar"** ao minimizar, além do Gênio e da Escala.
+- **Animações com mola** no Launchpad, nas pastas e nos painéis: chegam e assentam como no macOS.
+- Miniaturas dos papéis de parede guardadas na memória: a página abre mais rápido.
+- **10 papéis Vívidos** novos (Vidro Líquido, Ondas 3D, Neon Suave, Gotas de Cor, Morros em Camadas, Formas Flutuantes, Gradiente de Malha, Papel Dobrado, Pôr do Sol em Faixas e Escuro OLED) e mais brilho e textura nos papéis antigos.
+- **Papel dinâmico para todos os temas:** em "Dinâmico (segue o sol)", o papel passa do claro para o escuro aos poucos, no nascer e no pôr do sol.
+- **Fotos da sua pasta** como papel de parede, trocando a cada hora ou todo dia, e **cor de destaque que combina com o papel**.
+- **Protetor de tela em movimento:** vídeos calmos (Aurora, Lava Suave, Oceano) ou um MP4 seu; quando você volta, a imagem daquele momento vira o papel de parede.
+- **Finder com abas** (Ctrl+T), **copiar e colar com barra de progresso**, **renomear no lugar** (F2), **Nova Pasta**, **Recentes** e **Pastas Inteligentes** (Mexidos Hoje, Todas as Imagens, Documentos, Vídeos e Músicas, Arquivos Grandes).
+- **Pilhas em Leque, Grade ou Lista**, como no Mac, com "Compartilhar" e arrastar arquivo para fora.
+- **Widgets novos:** Relógio Digital, Agenda (com aviso 5 minutos antes) e Notas.
+- **Aparência:** contraste aumentado, reduzir transparência, cor de destaque por app, tamanho dos ícones da barra lateral e **sons do sistema no estilo Xerife** (próprios, voltam os seus ao desligar).
+- **Ao abrir um app pelo Dock**, a janela sai do ícone; troca de Mesa mais suave.
+- **Mais leve:** ícones novos carregam em segundo plano e, com o PC parado, o Dock trabalha menos.
+
+## Novidades da versão 1.3 (macOS Golden Gate)
+
+- **Minimizar e restaurar muito mais fluidos:** o efeito gênio agora é desenhado pela placa de vídeo a partir de uma foto da janela. As laterais saem curvas e lisas, sem degraus, e a animação acompanha o ritmo da tela sem pular quadros. A janela também começa exatamente no lugar dela, sem esticar alguns pixels.
+- **Translucidez do vidro** (Aparência): vai de bem transparente a tingido, como no macOS Golden Gate. Vale para o Dock, a barra superior, os painéis e os menus.
+- **Spotlight "Pesquisar ou Perguntar":** frases que parecem pergunta ou pedido viram o primeiro resultado, "Perguntar ao ChatGPT" (ou Copilot, Claude, Perplexity ou Google IA, em Atalhos e cantos). Ctrl+Enter pergunta direto.
+- **Papéis de parede da ponte:** "Ponte ao Pôr do Sol" e "Ponte de Dia", com versões de noite (estrelas e luzes da ponte) e de fim de tarde com neblina. Em "Por horário" eles se revezam ao longo do dia: Dia, Pôr do Sol, Fim de Tarde e Noite.
 
 ## Correções da versão 1.2.1
 
@@ -151,7 +187,7 @@ Os quatro primeiros atalhos podem ser **trocados** em Configurações › Atalho
   - **estilo macOS recente**, com profundidade, brilho e bordas de seda: Seda Azul, Vinhedo, Florescer, Fluxo, Bolhas, Lago de Vidro, Brilho, Anéis, Pôr do Sol e Néon;
   - **clássicos:** Colinas, Pétalas, Ondas, Costa, Dunas, Ilha, Aurora, Cores, Esferas, Horizonte, Seda e Grafite.
   - Cada tema tem **versão clara e escura**, que pode seguir o tema do Windows sozinha.
-  - Os 44 papéis em 4K **já vêm dentro do instalador e da versão portátil**, na pasta `Papeis de Parede`.
+  - Os 48 papéis em 4K **já vêm dentro do instalador e da versão portátil**, na pasta `Papeis de Parede`.
   - "Voltar ao meu papel de parede" devolve o papel que você usava antes.
 - **Cursor preto estilo Mac** (opcional): seta preta com contorno branco, mão, texto, carregando e redimensionar. Nítido em qualquer resolução, e ao desligar volta o cursor de antes.
 - **Modo leve:** para PCs mais simples (sem vidro e sem animação de janela).

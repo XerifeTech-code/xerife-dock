@@ -1,4 +1,6 @@
-using System;
+﻿using System;
+using System.Linq;
+using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
@@ -9,6 +11,56 @@ namespace XerifeDock
     /// <summary>Tema claro/escuro (automático segue o Windows) e o estilo dos menus.</summary>
     public static class Theme
     {
+        // ── fonte da interface: Segoe UI (Windows) ou Inter (a mais parecida com a do Mac que pode ser distribuída) ──
+        public static string UiFontSource = "Segoe UI Variable Text, Segoe UI";
+        public static FontFamily UiFont = new FontFamily(UiFontSource);
+        public static FontFamily DisplayFont = new FontFamily("Segoe UI Variable Display, Segoe UI");
+
+        /// <summary>Pasta com a Inter (vem junto do programa ou é extraída de dentro do .exe). null se não tiver.</summary>
+        public static string InterFolder()
+        {
+            try
+            {
+                string near = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fontes");
+                if (System.IO.File.Exists(System.IO.Path.Combine(near, "Inter-Regular.ttf"))) return near;
+                var asm = System.Reflection.Assembly.GetExecutingAssembly();
+                var names = asm.GetManifestResourceNames().Where(r => r.StartsWith("Inter-") && r.EndsWith(".ttf")).ToList();
+                if (names.Count == 0) return null;
+                string dir = System.IO.Path.Combine(Settings.Dir, "fontes");
+                System.IO.Directory.CreateDirectory(dir);
+                foreach (var r in names)
+                {
+                    string f = System.IO.Path.Combine(dir, r);
+                    using (var s = asm.GetManifestResourceStream(r))
+                        if (!System.IO.File.Exists(f) || new System.IO.FileInfo(f).Length != s.Length)
+                            using (var o = System.IO.File.Create(f)) s.CopyTo(o);
+                }
+                return dir;
+            }
+            catch (Exception ex) { Program.Log("Fonte Inter: " + ex.Message); return null; }
+        }
+
+        public static bool InterAvailable { get { return InterFolder() != null; } }
+
+        /// <summary>Escolhe a fonte ao abrir o Dock (vale para todas as janelas criadas depois).</summary>
+        public static void LoadFont(string choice)
+        {
+            string dir = choice == "inter" ? InterFolder() : null;
+            if (dir != null)
+            {
+                UiFontSource = new Uri(dir.TrimEnd('\\') + "\\").AbsoluteUri + "#Inter, Segoe UI Variable Text, Segoe UI";
+                UiFont = new FontFamily(UiFontSource);
+                DisplayFont = UiFont;
+            }
+            else
+            {
+                UiFontSource = "Segoe UI Variable Text, Segoe UI";
+                UiFont = new FontFamily(UiFontSource);
+                DisplayFont = new FontFamily("Segoe UI Variable Display, Segoe UI");
+            }
+            ResetMenus();   // o estilo dos menus é refeito com a fonte nova
+        }
+
         public static Settings St;
         static ResourceDictionary dark, lightRes;
 
@@ -43,9 +95,51 @@ namespace XerifeDock
             System.Windows.Media.Color.FromRgb(40, 180, 75), System.Windows.Media.Color.FromRgb(132, 132, 138)
         };
         public static System.Windows.Media.Color AccentOf(string name) { int i = Array.IndexOf(AccentNames, name); return accentColors[i < 0 ? 0 : i]; }
-        public static System.Windows.Media.Color Accent { get { return AccentOf(St == null ? "azul" : St.Accent); } }
+        public static System.Windows.Media.Color Accent { get { return AccentOf(St == null ? "azul" : AppAccentNow() ?? St.Accent); } }
+
+        // ── cor de destaque por app: "processo=cor|..." ──
+        static string lastExe;
+        static readonly uint ownPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+
+        /// <summary>Programa (nome do .exe, sem extensão) que está em primeiro plano, ignorando o próprio Dock.</summary>
+        public static string ForegroundExe()
+        {
+            try
+            {
+                IntPtr h = Native.GetForegroundWindow();
+                if (h != IntPtr.Zero)
+                {
+                    uint pid; Native.GetWindowThreadProcessId(h, out pid);
+                    if (pid != ownPid) { string e = Tracker.ExePath(pid); lastExe = e == null ? null : System.IO.Path.GetFileNameWithoutExtension(e).ToLowerInvariant(); }
+                }
+            }
+            catch { }
+            return lastExe;
+        }
+
+        public static System.Collections.Generic.Dictionary<string, string> AppAccentMap()
+        {
+            var d = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (St == null || string.IsNullOrEmpty(St.AppAccents)) return d;
+            foreach (var part in St.AppAccents.Split('|'))
+            {
+                int i = part.IndexOf('=');
+                if (i > 0 && AccentNames.Contains(part.Substring(i + 1))) d[part.Substring(0, i)] = part.Substring(i + 1);
+            }
+            return d;
+        }
+
+        static string AppAccentNow()
+        {
+            if (St == null || string.IsNullOrEmpty(St.AppAccents)) return null;
+            string exe = ForegroundExe(), c;
+            return exe != null && AppAccentMap().TryGetValue(exe, out c) ? c : null;
+        }
         public static System.Windows.Media.SolidColorBrush AccentBrush { get { return new System.Windows.Media.SolidColorBrush(Accent); } }
         /// <summary>Vidro "líquido": mais transparente, com brilho nas bordas.</summary>
+        /// <summary>Contraste aumentado (Ajustes ou "Alto contraste" do Windows ligado).</summary>
+        public static bool HighContrast { get { return (St != null && St.HighContrast) || SystemParameters.HighContrast; } }
+
         public static bool Liquid { get { return St == null || (St.GlassStyle == "liquido" && !St.Lite); } }
         /// <summary>Refaz o estilo dos menus (depois de trocar a cor de destaque).</summary>
         public static void ResetMenus() { dark = null; lightRes = null; }
@@ -78,7 +172,7 @@ namespace XerifeDock
     <Setter Property='OverridesDefaultStyle' Value='True'/>
     <Setter Property='SnapsToDevicePixels' Value='True'/>
     <Setter Property='HasDropShadow' Value='False'/>
-    <Setter Property='FontFamily' Value='Segoe UI Variable Text, Segoe UI'/>
+    <Setter Property='FontFamily' Value='" + System.Security.SecurityElement.Escape(UiFontSource) + @"'/>
     <Setter Property='Template'>
       <Setter.Value>
         <ControlTemplate TargetType='ContextMenu'>

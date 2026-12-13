@@ -9,8 +9,8 @@ using System.Reflection;
 [assembly: AssemblyProduct("Xerife Dock")]
 [assembly: AssemblyCompany("Xerife Tech")]
 [assembly: AssemblyCopyright("Criado por Xerife Tech · youtube.com/@xerifetech")]
-[assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyFileVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace XerifeDock
 {
@@ -27,6 +27,7 @@ namespace XerifeDock
             // .NET 8: habilita a página de código 850 (saída do netsh)
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 #endif
+            WebViewLib.Hook();   // DLLs do WebView2 (anúncios) vêm de dentro do .exe
             var args = Environment.GetCommandLineArgs();
             Func<string, bool> has = a => Array.Exists(args, x => x == a);
 

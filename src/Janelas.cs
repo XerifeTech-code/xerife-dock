@@ -211,12 +211,14 @@ namespace XerifeDock
                 var r = m.rcMonitor;
                 double W = (r.Right - r.Left) / dpi, H = (r.Bottom - r.Top) / dpi;
                 var grid = new Grid { Background = Brushes.Black, ClipToBounds = true };
-                if (wall != null)
+                var live = LiveWallpaper.ScreenSaverLayer();
+                if (live != null) grid.Children.Add(live);   // papel em movimento: o protetor vira o papel ao desbloquear
+                else if (wall != null)
                     grid.Children.Add(new Image { Source = wall, Stretch = Stretch.UniformToFill, Effect = new BlurEffect { Radius = 36, RenderingBias = RenderingBias.Performance }, RenderTransform = new ScaleTransform(1.08, 1.08), RenderTransformOrigin = new Point(0.5, 0.5) });
                 grid.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(70, 0, 0, 0), Color.FromArgb(20, 0, 0, 0), 90) });
                 var date = new TextBlock { Foreground = new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)), FontSize = Math.Max(18, H * 0.026), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
                 var time = new TextBlock { Foreground = new SolidColorBrush(Color.FromArgb(225, 255, 255, 255)), FontSize = Math.Max(80, H * 0.19), FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, -H * 0.02, 0, 0),
-                    FontFamily = new FontFamily("Segoe UI Variable Display, Segoe UI"), Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 0, Opacity = 0.25 } };
+                    FontFamily = Theme.DisplayFont, Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 0, Opacity = 0.25 } };
                 var top = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, H * 0.09, 0, 0) };
                 top.Children.Add(date); top.Children.Add(time);
                 grid.Children.Add(top);
@@ -234,7 +236,7 @@ namespace XerifeDock
                 {
                     WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, Background = Brushes.Black,
                     Left = r.Left / dpi, Top = r.Top / dpi, Width = W, Height = H, Content = grid, Cursor = Cursors.None, Opacity = 0, Title = "Xerife Dock (protetor de tela)",
-                    FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), Tag = tick
+                    FontFamily = Theme.UiFont, Tag = tick
                 };
                 w.SourceInitialized += delegate { Native.AddExStyle(new WindowInteropHelper(w).Handle, Native.WS_EX_TOOLWINDOW); };
                 w.Show();
@@ -262,6 +264,7 @@ namespace XerifeDock
         public static void Hide()
         {
             if (watch != null) watch.Stop();
+            LiveWallpaper.ScreenSaverClosing();   // protetor em movimento: o quadro atual vira o papel de parede
             foreach (var w in wins.ToList())
             {
                 var win = w;

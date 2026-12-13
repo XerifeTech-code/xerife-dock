@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.OleDb;
@@ -40,7 +40,7 @@ namespace XerifeDock
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.Children.Add(new Viewbox { Width = 20, Height = 20, Child = Icones.Search(Sub), HorizontalAlignment = HorizontalAlignment.Left });
             box = new TextBox { FontSize = 22, Background = Brushes.Transparent, BorderThickness = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center };
-            placeholder = new TextBlock { Text = "Busca Spotlight", FontSize = 22, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Margin = new Thickness(2, 0, 0, 0) };
+            placeholder = new TextBlock { Text = "Pesquisar ou Perguntar", FontSize = 22, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Margin = new Thickness(2, 0, 0, 0) };
             var tg = new Grid(); tg.Children.Add(placeholder); tg.Children.Add(box);
             Grid.SetColumn(tg, 1); g.Children.Add(tg);
             stack.Children.Add(g);
@@ -58,8 +58,14 @@ namespace XerifeDock
                 else if (e.Key == Key.Tab && !clipMode) { SetFilter((Array.IndexOf(Filters, filter) + ((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? Filters.Length - 1 : 1)) % Filters.Length); e.Handled = true; }
                 else if (e.Key == Key.Down) { Select(sel + 1); e.Handled = true; }
                 else if (e.Key == Key.Up) { Select(sel - 1); e.Handled = true; }
+                else if (e.Key == Key.Enter && ctrl && !clipMode && box.Text.Trim().Length > 0) { var t = box.Text.Trim(); Dismiss(); AskAI.Ask(t); e.Handled = true; }   // Ctrl+Enter: perguntar direto
                 else if (e.Key == Key.Enter) { RunSelected(); e.Handled = true; }
             };
+        }
+
+        Result AskResult(string text)
+        {
+            return new Result { Group = "Perguntar", Title = "Perguntar ao " + AskAI.Name + ": \"" + text + "\"", Sub = "Abre a resposta no navegador  ·  Ctrl+Enter pergunta direto", Icon = AskAI.Icon(), Run = () => AskAI.Ask(text) };
         }
 
         bool clipMode;
@@ -114,7 +120,7 @@ namespace XerifeDock
             if (IsVisible) { Dismiss(); return; }
             clipMode = clipboard;
             pasteTarget = Native.GetForegroundWindow();
-            placeholder.Text = clipboard ? "Área de transferência" : "Busca Spotlight";
+            placeholder.Text = clipboard ? "Área de transferência" : "Pesquisar ou Perguntar";
             box.Foreground = Fg; box.CaretBrush = Fg; placeholder.Foreground = Sub;
             box.Text = ""; list.Children.Clear(); results.Clear(); filter = "Tudo"; pills.Visibility = Visibility.Collapsed;
             if (clipboard) Dispatcher.BeginInvoke(new Action(Search), DispatcherPriority.Background);
@@ -146,6 +152,9 @@ namespace XerifeDock
             }
             if (text.Length > 0)
             {
+                // "Pesquisar ou Perguntar" (macOS Golden Gate): pergunta vira o primeiro resultado
+                bool question = AskAI.LooksLikeQuestion(text);
+                if (question) results.Add(AskResult(text));
                 // temporizador: "timer 5", "temporizador 10 min", "timer 30 s"
                 var tm = Regex.Match(text.ToLowerInvariant(), @"^(timer|temporizador|alarme)\s+(\d+(?:[.,]\d+)?)\s*(s|seg|segundos?|m|min|minutos?|h|horas?)?$");
                 if (tm.Success)
@@ -183,6 +192,7 @@ namespace XerifeDock
                         results.Add(ClipResult(c, false));
                 string url = "https://www.google.com/search?q=" + Uri.EscapeDataString(text);
                 results.Add(new Result { Group = "Web", Title = "Pesquisar na Web por \"" + text + "\"", Sub = "Abre no navegador", Run = () => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }) });
+                if (!question && text.Length >= 3) results.Add(AskResult(text));
 
                 if (text.Length >= 2)
                     ThreadPool.QueueUserWorkItem(delegate
@@ -467,5 +477,79 @@ namespace XerifeDock
 
         static string Norm(string u) { u = u.Replace("°", "").Replace("é", "e"); return u == "celsius" ? "c" : u == "fahrenheit" ? "f" : u == "kelvin" ? "k" : u; }
         static bool IsTemp(string u) { return u == "c" || u == "f" || u == "k"; }
+    }
+
+    /// <summary>"Pesquisar ou Perguntar": manda a pergunta para o assistente de IA escolhido (no navegador).</summary>
+    public static class AskAI
+    {
+        public static readonly string[] Ids = { "chatgpt", "copilot", "claude", "perplexity", "google" };
+        public static readonly string[] Names = { "ChatGPT", "Copilot", "Claude", "Perplexity", "Google IA" };
+
+        static string Id { get { string v = Theme.St != null ? Theme.St.AskAi : "chatgpt"; return Array.IndexOf(Ids, v) >= 0 ? v : "chatgpt"; } }
+        public static string Name { get { return Names[Array.IndexOf(Ids, Id)]; } }
+
+        static string Url(string q)
+        {
+            string e = Uri.EscapeDataString(q);
+            switch (Id)
+            {
+                case "copilot": return "https://copilot.microsoft.com/?q=" + e;
+                case "claude": return "https://claude.ai/new?q=" + e;
+                case "perplexity": return "https://www.perplexity.ai/search?q=" + e;
+                case "google": return "https://www.google.com/search?udm=50&q=" + e;   // Modo IA do Google
+                default: return "https://chatgpt.com/?q=" + e;
+            }
+        }
+
+        public static void Ask(string q)
+        {
+            try { Process.Start(new ProcessStartInfo(Url(q)) { UseShellExecute = true }); } catch { }
+        }
+
+        static readonly string[] Starts = { "como ", "o que ", "o quê", "qual ", "quais ", "quem ", "quando ", "onde ", "por que", "porque ", "pq ", "quanto", "quantos", "quantas",
+            "explique", "explica", "resuma", "resume", "escreva", "escreve", "crie ", "cria ", "traduza", "traduz", "me ajude", "me ajuda", "me diga", "me fala", "me explica",
+            "é possível", "da pra", "dá pra", "dá para", "posso ", "devo ", "existe ", "tem como", "compare", "diferença", "faça ", "faz ", "gere ", "gera ", "liste ", "lista de",
+            "how ", "what ", "why ", "who ", "when ", "where ", "can ", "should ", "is ", "are ", "explain", "write " };
+
+        /// <summary>Frase que parece pergunta ou pedido (vai para a IA antes da busca comum).</summary>
+        public static bool LooksLikeQuestion(string t)
+        {
+            t = t.Trim().ToLowerInvariant();
+            if (t.Length < 6) return false;
+            if (t.EndsWith("?")) return true;
+            foreach (var s in Starts) if (t.StartsWith(s)) return true;
+            return t.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length >= 6;
+        }
+
+        static ImageSource icon;
+        /// <summary>Ícone de "brilho" (estrelas), no estilo do assistente do macOS.</summary>
+        public static ImageSource Icon()
+        {
+            if (icon != null) return icon;
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                var bg = new LinearGradientBrush(Color.FromRgb(255, 94, 160), Color.FromRgb(90, 120, 255), 45);
+                dc.DrawRoundedRectangle(bg, null, new Rect(0, 0, 64, 64), 15, 15);
+                Action<double, double, double> star = (cx, cy, r) =>
+                {
+                    var g = new StreamGeometry();
+                    using (var c = g.Open())
+                    {
+                        c.BeginFigure(new Point(cx, cy - r), true, true);
+                        c.QuadraticBezierTo(new Point(cx, cy), new Point(cx + r, cy), true, false);
+                        c.QuadraticBezierTo(new Point(cx, cy), new Point(cx, cy + r), true, false);
+                        c.QuadraticBezierTo(new Point(cx, cy), new Point(cx - r, cy), true, false);
+                        c.QuadraticBezierTo(new Point(cx, cy), new Point(cx, cy - r), true, false);
+                    }
+                    g.Freeze();
+                    dc.DrawGeometry(Brushes.White, null, g);
+                };
+                star(28, 34, 17); star(46, 18, 8);
+            }
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(64, 64, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(dv); bmp.Freeze();
+            return icon = bmp;
+        }
     }
 }

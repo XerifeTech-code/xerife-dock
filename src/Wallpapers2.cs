@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
@@ -12,9 +12,9 @@ namespace XerifeDock
     /// Técnica: as formas são desenhadas em baixa resolução com desfoque forte, ampliadas com suavização,
     /// e por cima entram os detalhes nítidos (reflexos e bordas de luz) na resolução real.
     /// </summary>
-    public static class WallpaperPack2
+    public static partial class WallpaperPack2
     {
-        public static readonly string[] Names = { "Seda Azul", "Vinhedo", "Florescer", "Fluxo", "Bolhas", "Lago de Vidro", "Brilho", "Anéis", "Pôr do Sol", "Néon" };
+        public static readonly string[] Names = { "Seda Azul", "Vinhedo", "Florescer", "Fluxo", "Bolhas", "Lago de Vidro", "Brilho", "Anéis", "Pôr do Sol", "Néon", "Ponte ao Pôr do Sol", "Ponte de Dia" };
 
         static Color C(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
         static Color A(Color c, double a) { return Color.FromArgb((byte)Math.Max(0, Math.Min(255, a * 255)), c.R, c.G, c.B); }
@@ -141,6 +141,8 @@ namespace XerifeDock
             double m = Math.Min(w, h);
             switch (index)
             {
+                case 10: RenderBridge(dark ? 3 : 1, w, h, out soft, out sharp); break;   // Ponte: pôr do sol / noite
+                case 11: RenderBridge(dark ? 2 : 0, w, h, out soft, out sharp); break;   // Ponte: dia / fim de tarde
                 case 0: // Seda Azul (Sequoia)
                 {
                     string[] bg = dark ? new[] { "#030716", "#0A1640", "#120A33" } : new[] { "#DCE8FF", "#B9D0FF", "#E9DDFF" };

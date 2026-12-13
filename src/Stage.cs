@@ -16,7 +16,7 @@ namespace XerifeDock
     /// <summary>Mesas (áreas de trabalho virtuais do Windows): lista, troca, cria e fecha.</summary>
     public static class VirtualDesktops
     {
-        public class Desk { public string Name; public bool Current; }
+        public class Desk { public string Name; public bool Current; public Guid Id; }
         const string Key = @"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops";
 
         public static List<Desk> Read()
@@ -38,7 +38,7 @@ namespace XerifeDock
                         var g = new Guid(b);
                         string name = null;
                         using (var d = k.OpenSubKey(@"Desktops\" + g.ToString("B"))) if (d != null) name = d.GetValue("Name") as string;
-                        l.Add(new Desk { Name = string.IsNullOrWhiteSpace(name) ? "Mesa " + (l.Count + 1) : name, Current = g == curId });
+                        l.Add(new Desk { Name = string.IsNullOrWhiteSpace(name) ? "Mesa " + (l.Count + 1) : name, Current = g == curId, Id = g });
                     }
                 }
             }
@@ -55,8 +55,53 @@ namespace XerifeDock
             if (n == 0) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                for (int i = 0; i < Math.Abs(n); i++) { Keys.Press(Keys.Ctrl, Keys.Win, n > 0 ? Keys.Right : Keys.Left); Thread.Sleep(140); }
+                // passo a passo, emendando cada deslize no fim do anterior (sem pausa fixa: não perde tecla nem dá tranco)
+                for (int i = 0; i < Math.Abs(n); i++)
+                {
+                    Guid before = Current().Id;
+                    Keys.Press(Keys.Ctrl, Keys.Win, n > 0 ? Keys.Right : Keys.Left);
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < 450 && Current().Id == before) Thread.Sleep(15);
+                    if (i < Math.Abs(n) - 1) Thread.Sleep(60);
+                }
             });
+        }
+
+        /// <summary>A Mesa atual (Guid.Empty se o Windows ainda não criou nenhuma).</summary>
+        public static Desk Current() { return Read().First(d => d.Current); }
+
+        // ── aviso quando a Mesa muda (o Windows grava a atual no registro; esperamos a mudança sem timer) ──
+        [System.Runtime.InteropServices.DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(IntPtr key, bool subtree, int filter, IntPtr ev, bool async);
+        static Thread watcher;
+        /// <summary>Chamado (numa thread de fundo) quando a Mesa atual muda.</summary>
+        public static event Action<Guid> Switched;
+
+        public static void Watch()
+        {
+            if (watcher != null) return;
+            watcher = new Thread(() =>
+            {
+                Guid last = Current().Id;
+                var paths = new[] { Key, @"Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo\" + Process.GetCurrentProcess().SessionId + @"\VirtualDesktops" };
+                while (true)
+                {
+                    try
+                    {
+                        using (var ev = new AutoResetEvent(false))
+                        {
+                            var keys = paths.Select(p => Registry.CurrentUser.OpenSubKey(p)).Where(k => k != null).ToList();
+                            foreach (var k in keys) RegNotifyChangeKeyValue(k.Handle.DangerousGetHandle(), false, 4, ev.SafeWaitHandle.DangerousGetHandle(), true);
+                            if (keys.Count == 0) { Thread.Sleep(5000); continue; }
+                            ev.WaitOne(30000);
+                            foreach (var k in keys) k.Dispose();
+                        }
+                        Guid now = Current().Id;
+                        if (now != last) { last = now; var h = Switched; if (h != null) h(now); }
+                    }
+                    catch { Thread.Sleep(2000); }
+                }
+            }) { IsBackground = true, Name = "Mesas" };
+            watcher.Start();
         }
 
         public static void New() { Keys.Press(Keys.Ctrl, Keys.Win, (byte)'D'); }

@@ -249,7 +249,7 @@ namespace XerifeDock
             n = notice;
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false; ShowActivated = false; Topmost = true; SizeToContent = SizeToContent.WidthAndHeight;
-            Title = "Xerife Dock (aviso)"; FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"); FontSize = 13;
+            Title = "Xerife Dock (aviso)"; FontFamily = Theme.UiFont; FontSize = 13;
             SourceInitialized += delegate { Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE); };
             bool light = Theme.Light;
             var fg = new SolidColorBrush(light ? Color.FromArgb(235, 0, 0, 0) : Color.FromArgb(245, 255, 255, 255));

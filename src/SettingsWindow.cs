@@ -16,16 +16,17 @@ using System.Windows.Shell;
 namespace XerifeDock
 {
     /// <summary>Tela de Configurações do Xerife Dock (estilo Ajustes do macOS, tudo em pt-BR).</summary>
-    public class SettingsWindow : Window
+    public partial class SettingsWindow : Window
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.4.0";
         readonly DockController dock;
         readonly Settings st;
         readonly StackPanel content = new StackPanel { Margin = new Thickness(28, 18, 28, 28) };
-        readonly StackPanel nav = new StackPanel { Margin = new Thickness(10, 46, 10, 10) };
+        readonly StackPanel nav = new StackPanel { Margin = new Thickness(10, 0, 10, 10) };
         readonly ScrollViewer scroll;
         Brush fg, sub, card, line, accent;
         string page = "Dock";
+        string wallTarget = "todas";   // Papéis de Parede: aplicar em todas, nesta Mesa ou numa tela
         bool light;
 
         readonly bool welcome;
@@ -36,10 +37,10 @@ namespace XerifeDock
             accent = Theme.AccentBrush;
             if (welcome) page = "Bem-vindo";
             if (Program.TestMode) try { string f = Path.Combine(Settings.Dir, "pagina_teste.txt"); if (File.Exists(f)) page = File.ReadAllText(f, System.Text.Encoding.UTF8).Trim(); } catch { }
-            Title = welcome ? "Bem-vindo ao Xerife Dock" : "Configurações do Xerife Dock";
-            Width = 860; Height = 640; MinWidth = 720; MinHeight = 480;
+            Title = welcome ? "Bem-vindo ao Xerife Dock" : "Ajustes do Sistema";
+            Width = 920; Height = 660; MinWidth = 760; MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"); FontSize = 13;
+            FontFamily = Theme.UiFont; FontSize = 13;
             light = Theme.Light;
             Background = Native.IsWin11 ? Brushes.Transparent : new SolidColorBrush(light ? Color.FromRgb(243, 243, 246) : Color.FromRgb(32, 32, 36));
             var logoImg = Installer.Logo(); if (logoImg != null) Icon = logoImg;
@@ -60,16 +61,19 @@ namespace XerifeDock
             Foreground = fg;
 
             var root = new Grid();
-            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(236) });
             root.ColumnDefinitions.Add(new ColumnDefinition());
-            var side = new Border { Background = new SolidColorBrush(light ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(40, 0, 0, 0)), Child = nav };
+            var sideGrid = new DockPanel();
+            var top = SidebarTop(); DockPanel.SetDock(top, System.Windows.Controls.Dock.Top); sideGrid.Children.Add(top);
+            sideGrid.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden });
+            var side = new Border { Background = new SolidColorBrush(light ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(40, 0, 0, 0)), Child = sideGrid };
             root.Children.Add(side);
-            // título: só no topo e sem receber cliques (antes ele cobria a barra lateral inteira e "engolia" os cliques do menu)
-            root.Children.Add(new TextBlock { Text = "Xerife Dock", FontWeight = FontWeights.SemiBold, Margin = new Thickness(20, 12, 0, 0), Foreground = sub,
-                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false });
             scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 30, 0, 0) };
-            Grid.SetColumn(scroll, 1);
-            root.Children.Add(scroll);
+            var right = new DockPanel();
+            if (!welcome) { var ad = AdStrip(); DockPanel.SetDock(ad, System.Windows.Controls.Dock.Bottom); right.Children.Add(ad); }
+            right.Children.Add(scroll);
+            Grid.SetColumn(right, 1);
+            root.Children.Add(right);
             Content = root;
             BuildNav();
             Show(page);
@@ -83,7 +87,6 @@ namespace XerifeDock
             }
         }
 
-        static readonly string[] Pages = { "Dock", "Tamanho e escala", "Aparência", "Papéis de Parede", "Barra superior", "Central de Controle", "Notificações", "Área de Trabalho", "Janelas", "Launchpad", "Animações", "Atalhos e cantos", "Sistema", "Sobre" };
 
         /// <summary>Vai direto para uma página (ex.: aberta pelo menu da Área de Trabalho ou pela Central de Controle).</summary>
         public void GoTo(string p)
@@ -148,6 +151,39 @@ namespace XerifeDock
             return Row("Cor de destaque", "Usada nos menus, seleções, chaves e controles.", sp);
         }
 
+        /// <summary>Cor de destaque própria para alguns programas (vale enquanto o programa está em primeiro plano).</summary>
+        Grid AppAccentRow()
+        {
+            var map = Theme.AppAccentMap();
+            string resumo = map.Count == 0 ? "Nenhum programa com cor própria." : string.Join(", ", map.Select(kv => kv.Key + " (" + kv.Value + ")"));
+            return ButtonRow("Cor de destaque por app", "Menus e seleções mudam de cor quando o programa está na frente. " + resumo, map.Count == 0 ? "Escolher…" : "Mudar…", () =>
+            {
+                var menu = Theme.NewMenu();
+                var apps = Process.GetProcesses().Where(pr => { try { return pr.MainWindowHandle != IntPtr.Zero && pr.Id != Process.GetCurrentProcess().Id; } catch { return false; } })
+                    .Select(pr => pr.ProcessName.ToLowerInvariant()).Distinct().OrderBy(n => n).ToList();
+                foreach (var a in apps)
+                {
+                    string app = a;
+                    var item = new MenuItem { Header = app + (map.ContainsKey(app) ? "  •  " + map[app] : "") };
+                    foreach (var cname in new[] { "padrão" }.Concat(Theme.AccentNames))
+                    {
+                        string cn = cname;
+                        var sub = new MenuItem { Header = char.ToUpper(cn[0]) + cn.Substring(1), IsChecked = map.ContainsKey(app) ? map[app] == cn : cn == "padrão" };
+                        if (cn != "padrão") sub.Icon = new System.Windows.Shapes.Ellipse { Width = 12, Height = 12, Fill = new SolidColorBrush(Theme.AccentOf(cn)) };
+                        sub.Click += delegate
+                        {
+                            if (cn == "padrão") map.Remove(app); else map[app] = cn;
+                            st.AppAccents = string.Join("|", map.Select(kv => kv.Key + "=" + kv.Value)); st.Save(); Show(page);
+                        };
+                        item.Items.Add(sub);
+                    }
+                    menu.Items.Add(item);
+                }
+                if (apps.Count == 0) menu.Items.Add(new MenuItem { Header = "Abra o programa primeiro", IsEnabled = false });
+                menu.IsOpen = true;
+            });
+        }
+
         /// <summary>Atalho de teclado: clique e aperte a combinação nova. Backspace desativa, Esc cancela.</summary>
         Grid HotkeyRow(string label, string current, Action<string> set)
         {
@@ -188,20 +224,6 @@ namespace XerifeDock
             return Row(label, null, b);
         }
 
-        void BuildNav()
-        {
-            nav.Children.Clear();
-            var list = welcome ? new[] { "Bem-vindo" }.Concat(Pages).ToArray() : Pages;
-            foreach (var p in list)
-            {
-                string name = p;
-                var t = new TextBlock { Text = name, Foreground = name == page ? Brushes.White : fg, Margin = new Thickness(12, 7, 12, 7) };
-                var b = new Border { Child = t, CornerRadius = new CornerRadius(7), Background = name == page ? accent : Brushes.Transparent, Margin = new Thickness(0, 1, 0, 1), Cursor = Cursors.Hand };
-                b.MouseLeftButtonUp += delegate { page = name; BuildNav(); Show(name); };
-                nav.Children.Add(b);
-            }
-        }
-
         static readonly string[] CornerOpts = { "nenhum|Nada", "launchpad|Launchpad", "mission|Mission Control", "desktop|Área de Trabalho", "spotlight|Spotlight", "notificacoes|Central de Notificações", "bloquear|Bloquear tela", "protetor|Protetor de tela" };
 
         void Show(string p)
@@ -225,6 +247,7 @@ namespace XerifeDock
                         Segmented("Posição na tela", new[] { "baixo|Embaixo", "esquerda|Esquerda", "direita|Direita" }, st.Position, v => { st.Position = v; dock.Apply("posicao"); }),
                         Toggle("Ocultar e mostrar o Dock automaticamente", "O Dock desce quando uma janela cobre a área dele e volta ao encostar o mouse na borda.", st.AutoHide, v => { st.AutoHide = v; dock.Apply("posicao"); }),
                         Toggle("Ampliação ao passar o mouse", null, st.Magnify, v => { st.Magnify = v; dock.Apply("tamanho"); }),
+                        Toggle("Finder no lugar do Explorador", "O ícone do Explorador de Arquivos no Dock abre o Finder do Xerife Dock (Ícones, Lista, Colunas, Galeria e Etiquetas). Também fica no menu do logo, na barra superior.", st.OwnFinder, v => { st.OwnFinder = v; st.Save(); }),
                         SliderRow("Tamanho da ampliação", 100, 240, st.MagnifyPct, v => v.ToString("0") + "%", v => { if ((int)v != st.MagnifyPct) { st.MagnifyPct = (int)v; dock.Apply("tamanho"); } }));
                     Card(Toggle("Mostrar apps recentes no Dock", "Os últimos apps que você fechou (e que não estão fixados) ficam ao lado dos abertos.", st.RecentApps, v => { st.RecentApps = v; dock.Apply("recentes"); }));
                     var mons = Native.Monitors();
@@ -262,8 +285,21 @@ namespace XerifeDock
                     Card(
                         Segmented("Tema", new[] { "auto|Automático", "claro|Claro", "escuro|Escuro" }, st.Theme, v => { st.Theme = v; dock.Apply("tema"); }),
                         Segmented("Estilo do vidro", new[] { "liquido|Líquido (macOS recente)", "classico|Clássico" }, st.GlassStyle, v => { st.GlassStyle = v; dock.Apply("vidro"); }),
+                        SliderRow("Translucidez do vidro", 0, 100, st.GlassTint, v => v < 15 ? "Transparente" : v > 85 ? "Tingido" : v.ToString("0") + "%", v => { if ((int)v != st.GlassTint) { st.GlassTint = (int)v; dock.Apply("vidro"); } }),
                         AccentRow(),
-                        Toggle("Efeitos sonoros", "Sons curtos ao esvaziar a Lixeira, mandar um arquivo para ela, fixar e tirar um app do Dock.", st.Sounds, v => { st.Sounds = v; st.Save(); if (v) Sounds.Play("pop"); }));
+                        AppAccentRow(),
+                        Toggle("Contraste aumentado", "Bordas nítidas e vidro mais sólido no Dock, na barra superior, nos menus e nos painéis.", st.HighContrast, v => { st.HighContrast = v; dock.Apply("vidro"); }),
+                        Toggle("Reduzir transparência", "Segue o Windows: troca o vidro por cores sólidas no Windows e no Dock.", !Native.TransparencyOn(), v => { SysInfo.SetTransparency(!v); }),
+                        Segmented("Fonte", new[] { "segoe|Segoe UI (Windows)", "inter|Inter (estilo Mac)" }, st.UiFontName, v =>
+                        {
+                            if (v == st.UiFontName) return;
+                            if (v == "inter" && !Theme.InterAvailable) { MessageBox.Show("A fonte Inter não veio junto com esta cópia do Xerife Dock.", "Xerife Dock"); Show(page); return; }
+                            st.UiFontName = v; st.Save();
+                            if (MessageBox.Show("A fonte nova aparece depois de reiniciar o Xerife Dock. Reiniciar agora?", "Xerife Dock", MessageBoxButton.YesNo) == MessageBoxResult.Yes) Backup.Restart();
+                        }),
+                        Toggle("Efeitos sonoros", "Sons curtos ao esvaziar a Lixeira, mandar um arquivo para ela, fixar e tirar um app do Dock.", st.Sounds, v => { st.Sounds = v; st.Save(); if (v) Sounds.Play("pop"); }),
+                        Toggle("Sons do sistema no estilo Xerife", "Troca os sons do Windows (aviso, erro, notificação, conectar aparelho, Lixeira) por sons de vidro suaves, feitos pelo próprio Dock. Ao desligar, voltam os seus.", st.MacSounds, v => { st.MacSounds = v; st.Save(); SystemSounds2.Apply(v); if (v) Sounds.Play("vidro"); }),
+                        Segmented("Ícones da barra lateral", new[] { "0|Pequenos", "1|Médios", "2|Grandes" }, st.SidebarIcons.ToString(), v => { st.SidebarIcons = int.Parse(v); st.Save(); }));
                     Card(
                         Toggle("Ícones desenhados no estilo Mac", "Arquivos, Ajustes, Calculadora, Notas, Terminal, Fotos, Mapas, Música, Paint, Calendário (mostra o dia), Relógio (mostra a hora)…", st.DrawnIcons, v => { st.DrawnIcons = v; dock.Apply("icones"); }),
                         Toggle("Cursor preto estilo Mac", "Seta preta com contorno branco, mão, texto, redimensionar e carregando no estilo do macOS. Nítido em qualquer resolução. Ao desligar, volta o cursor que você usava.", st.MacCursor, v => { st.MacCursor = v; dock.Apply("cursor"); }),
@@ -291,8 +327,65 @@ namespace XerifeDock
                         }));
                     break;
                 case "Papéis de Parede":
-                    Card(Segmented("Versão", new[] { "auto|Automática (segue o tema)", "claro|Clara", "escuro|Escura", "horario|Por horário" }, st.WallpaperMode, v => { st.WallpaperMode = v; st.Save(); if (st.WallpaperIndex >= 0) dock.Apply("papel"); Show(page); }));
-                    Hint(WallpaperPack.Names.Length + " temas originais no estilo do macOS, cada um em versão clara e escura, gerados na resolução exata do seu monitor. Clique para aplicar.");
+                    Card(Segmented("Versão", new[] { "auto|Automática (segue o tema)", "claro|Clara", "escuro|Escura", "horario|Dinâmico (segue o sol)" }, st.WallpaperMode, v => { st.WallpaperMode = v; st.Save(); if (st.WallpaperIndex >= 0) dock.Apply("papel"); Show(page); }));
+                    Card(Segmented("Embaralhar", new[] { "nao|Não", "hora|A cada hora", "dia|Todo dia" }, st.WallpaperShuffle, v => { st.WallpaperShuffle = v; st.WallpaperShuffleKey = ""; st.Save(); if (v != "nao") { WallpaperPack.Shuffle(st); Show(page); } }));
+                    Hint("Dinâmico: todos os papéis passam do claro para o escuro aos poucos, acompanhando o nascer e o pôr do sol. Os da ponte se revezam ao longo do dia: Dia, Pôr do Sol, Fim de Tarde com neblina e Noite com as luzes da ponte.");
+                    Hint(WallpaperPack.Names.Length + " temas originais no estilo do macOS, de tablets e celulares, cada um em versão clara e escura, gerados na resolução exata do seu monitor. Clique para aplicar.");
+                    // aplicar em: todas as Mesas e telas, só nesta Mesa ou só numa tela
+                    var deskNow = VirtualDesktops.Current();
+                    var screens = WallpaperPack.Screens();
+                    var targets = new List<string> { "todas|Todas as Mesas e telas" };
+                    if (deskNow.Id != Guid.Empty) targets.Add("mesa|Só nesta Mesa (" + deskNow.Name + ")");
+                    if (screens.Count > 1) for (int s2 = 0; s2 < screens.Count; s2++) targets.Add("tela" + s2 + "|Só na " + screens[s2].Name);
+                    if (!targets.Any(t => t.StartsWith(wallTarget + "|"))) wallTarget = "todas";
+                    var deskMap = WallpaperPack.ParseMap(st.WallpaperDesks);
+                    var screenMap = WallpaperPack.ParseMap(st.WallpaperScreens);
+                    string deskKey = deskNow.Id.ToString("B");
+                    string screenKey = wallTarget.StartsWith("tela") ? screens[int.Parse(wallTarget.Substring(4))].Id : null;
+                    int selected;
+                    if (wallTarget == "mesa") selected = deskMap.ContainsKey(deskKey) ? deskMap[deskKey] : -1;
+                    else if (screenKey != null) selected = screenMap.ContainsKey(screenKey) ? screenMap[screenKey] : -1;
+                    else selected = st.WallpaperIndex;
+                    var targetRows = new List<FrameworkElement> { Picker("Aplicar o papel em", targets.ToArray(), wallTarget, v => { wallTarget = v; Show(page); }) };
+                    if (deskMap.Count + screenMap.Count > 0)
+                        targetRows.Add(ButtonRow("Papéis diferentes", deskMap.Count + " Mesa(s) e " + screenMap.Count + " tela(s) com papel próprio. As outras usam o papel geral.", "Usar o mesmo em tudo", () =>
+                        { st.WallpaperDesks = ""; st.WallpaperScreens = ""; st.Save(); wallTarget = "todas"; dock.Apply("papel"); Show(page); }));
+                    Card(targetRows.ToArray());
+                    // em movimento, fotos da pasta e cor de destaque
+                    var vids = LiveWallpaper.Bundled();
+                    var vopts = new List<string> { "nada|Desligado" };
+                    for (int k = 0; k < vids.Count; k++) vopts.Add("v" + k + "|" + vids[k].Key);
+                    string vcur = string.IsNullOrEmpty(st.WallpaperVideo) ? "nada" : "meu";
+                    for (int k = 0; k < vids.Count; k++) if (string.Equals(vids[k].Value, st.WallpaperVideo, StringComparison.OrdinalIgnoreCase)) vcur = "v" + k;
+                    vopts.Add("meu|" + (vcur == "meu" ? "Meu vídeo: " + Path.GetFileName(st.WallpaperVideo) : "Um vídeo meu (MP4)…"));
+                    var photosOn = !string.IsNullOrEmpty(st.WallpaperPhotos);
+                    Hint("Protetor em movimento: um vídeo calmo toca no protetor de tela e, quando você volta, a imagem daquele momento vira o seu papel de parede (como o protetor aéreo do Mac).");
+                    Card(
+                        Picker("Protetor de tela em movimento", vopts.ToArray(), vcur, v =>
+                        {
+                            if (v == "nada") st.WallpaperVideo = "";
+                            else if (v == "meu")
+                            {
+                                var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Escolha um vídeo calmo para o papel de parede", Filter = "Vídeos MP4|*.mp4;*.m4v;*.wmv|Todos os arquivos|*.*" };
+                                if (dlg.ShowDialog(this) != true) { Show(page); return; }
+                                st.WallpaperVideo = dlg.FileName;
+                            }
+                            else st.WallpaperVideo = vids[int.Parse(v.Substring(1))].Value;
+                            st.Save(); dock.Apply("papel"); Show(page);
+                        }),
+                        ButtonRow("Fotos da minha pasta", photosOn ? st.WallpaperPhotos + " · " + WallpaperPack.PhotoFiles(st.WallpaperPhotos).Count + " fotos (trocam conforme \"Embaralhar\")" : "Use as suas fotos como papel de parede, trocando sozinhas.", photosOn ? "Parar de usar" : "Escolher pasta…", () =>
+                        {
+                            if (photosOn) st.WallpaperPhotos = "";
+                            else
+                            {
+                                var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Abra qualquer foto da pasta que você quer usar", Filter = "Fotos|*.jpg;*.jpeg;*.png;*.bmp;*.webp" };
+                                if (dlg.ShowDialog(this) != true) return;
+                                st.WallpaperPhotos = Path.GetDirectoryName(dlg.FileName);
+                                if (st.WallpaperShuffle == "nao") st.WallpaperShuffle = "hora";
+                            }
+                            st.WallpaperShuffleKey = ""; st.Save(); dock.Apply("papel"); Show(page);
+                        }),
+                        Toggle("Cor de destaque combina com o papel", "Ao trocar o papel, a cor dos menus, seleções e chaves acompanha a cor principal dele.", st.WallpaperAccent, v2 => { st.WallpaperAccent = v2; st.Save(); if (v2) dock.Apply("papel"); accent = Theme.AccentBrush; Show(page); }));
                     var grid = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 8) };
                     bool darkV = WallpaperPack.DarkFor(st);
                     foreach (int i in WallpaperPack.DisplayOrder)
@@ -300,14 +393,17 @@ namespace XerifeDock
                         int idx = i;
                         var img = new Image { Source = WallpaperPack.Render(i, darkV, 320, 180), Stretch = Stretch.UniformToFill };
                         var frame = new Border { CornerRadius = new CornerRadius(10), ClipToBounds = true, Height = 108, Child = img,
-                            BorderThickness = new Thickness(st.WallpaperIndex == i ? 3 : 0), BorderBrush = accent };
-                        var cap = new TextBlock { Text = WallpaperPack.Names[i], HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0), FontWeight = st.WallpaperIndex == i ? FontWeights.SemiBold : FontWeights.Normal };
+                            BorderThickness = new Thickness(selected == i ? 3 : 0), BorderBrush = accent };
+                        var cap = new TextBlock { Text = WallpaperPack.Names[i], HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0), FontWeight = selected == i ? FontWeights.SemiBold : FontWeights.Normal };
                         var cell = new StackPanel { Margin = new Thickness(6), Cursor = Cursors.Hand, Background = Brushes.Transparent };
                         cell.Children.Add(frame); cell.Children.Add(cap);
                         cell.MouseLeftButtonUp += delegate
                         {
                             Cursor = Cursors.Wait;
-                            st.WallpaperIndex = idx; st.Save();
+                            if (wallTarget == "mesa") { deskMap[deskKey] = idx; st.WallpaperDesks = WallpaperPack.JoinMap(deskMap); if (st.WallpaperIndex < 0) st.WallpaperIndex = idx; }
+                            else if (screenKey != null) { screenMap[screenKey] = idx; st.WallpaperScreens = WallpaperPack.JoinMap(screenMap); if (st.WallpaperIndex < 0) st.WallpaperIndex = idx; }
+                            else st.WallpaperIndex = idx;
+                            st.Save();
                             dock.Apply("papel");
                             Cursor = null;
                             Show(page);
@@ -317,7 +413,7 @@ namespace XerifeDock
                     content.Children.Add(grid);
                     Card(
                         ButtonRow("Voltar ao meu papel de parede", string.IsNullOrEmpty(st.WallpaperOriginal) ? "O papel que você usava antes do Xerife Dock." : st.WallpaperOriginal, "Restaurar", () => { WallpaperPack.RestoreOriginal(st); Show(page); }),
-                        ButtonRow("Salvar o pack completo", "Os 24 papéis (claro e escuro) na resolução do seu monitor, na pasta Imagens.", "Salvar…", () =>
+                        ButtonRow("Salvar o pack completo", "Os " + (WallpaperPack.Names.Length * 2) + " papéis (" + WallpaperPack.Names.Length + " temas, claro e escuro) na resolução do seu monitor, na pasta Imagens.", "Salvar…", () =>
                         {
                             var mon1 = Native.Monitors().First().rcMonitor;
                             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Papéis de Parede Xerife Dock");
@@ -330,6 +426,7 @@ namespace XerifeDock
                 case "Barra superior":
                     Card(
                         Toggle("Mostrar a barra superior", "Menu do sistema, app ativo, menus, bandeja (⌃), Wi-Fi, bateria, som, Central de Controle e relógio.", st.ShowMenuBar, v => { st.ShowMenuBar = v; dock.Apply("barra"); }),
+                        Toggle("Menus de verdade do app", "Mostra Arquivo, Editar… do próprio programa (quando ele tem menu clássico, como Bloco de Notas antigo, Notepad++, Paint.NET e o Painel de Controle). Nos outros ficam os menus padrão.", st.RealMenus, v => { st.RealMenus = v; st.Save(); dock.Apply("barra"); }),
                         Toggle("Mostrar segundos no relógio", null, st.ShowSeconds, v => { st.ShowSeconds = v; st.Save(); }),
                         SliderRow("Altura da barra", 20, 60, st.MenuBarHeight, v => v.ToString("0") + " px", v => { if ((int)v != st.MenuBarHeight) { st.MenuBarHeight = (int)v; dock.Apply("barra_layout"); } }),
                         SliderRow("Tamanho do texto", 9, 22, st.MenuBarFont, v => v.ToString("0") + " pt", v => { if ((int)v != st.MenuBarFont) { st.MenuBarFont = (int)v; dock.Apply("barra_layout"); } }));
@@ -349,6 +446,7 @@ namespace XerifeDock
                 case "Notificações":
                     Card(
                         Toggle("Banners no estilo macOS", "Avisos de vidro no canto superior direito. Clique para abrir; arraste para a direita ou use o ✕ para dispensar.", st.Banners, v => { st.Banners = v; st.Save(); }),
+                        Toggle("Widgets na Central", "Clima, bateria e lembretes do dia embaixo do calendário, como no macOS.", st.CenterWidgets, v => { st.CenterWidgets = v; st.Save(); }),
                         Toggle("Avisos dos outros apps na Central", "WhatsApp, e-mail, Discord, Windows… aparecem na Central de Notificações do Dock (clique no relógio). Apagar aqui apaga no Windows também.", st.AppNotifications, v => { st.AppNotifications = v; st.Save(); }),
                         Toggle("Banner também para os outros apps", "O Windows continua mostrando o aviso dele. Para ver só o do Dock, desligue os banners do Windows no botão abaixo.", st.AppBanners, v => { st.AppBanners = v; st.Save(); }),
                         SliderRow("Tempo do banner na tela", 2, 30, st.BannerSeconds, v => v.ToString("0") + " s", v => { st.BannerSeconds = (int)v; st.Save(); }));
@@ -373,7 +471,10 @@ namespace XerifeDock
                     content.Children.Add(new TextBlock { Text = "Widgets", FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 0, 0, 8) });
                     Card(
                         Toggle("Relógio", "Relógio analógico.", HasWidget("relogio"), v => SetWidget("relogio", v)),
+                        Toggle("Relógio Digital", "Hora grande, segundos, dia da semana e data.", HasWidget("relogio_digital"), v => SetWidget("relogio_digital", v)),
                         Toggle("Calendário", "O mês atual, com o dia de hoje em destaque.", HasWidget("calendario"), v => SetWidget("calendario", v)),
+                        Toggle("Agenda", "Seus próximos eventos, com aviso 5 minutos antes. Clique em + para marcar.", HasWidget("agenda"), v => SetWidget("agenda", v)),
+                        Toggle("Notas", "Um bilhete amarelo na Área de Trabalho. Dois cliques para escrever.", HasWidget("notas"), v => SetWidget("notas", v)),
                         Toggle("Sistema", "Uso do processador, da memória e bateria (ou disco).", HasWidget("sistema"), v => SetWidget("sistema", v)),
                         Toggle("Clima", "Temperatura agora, máxima e mínima da sua cidade.", HasWidget("clima"), v => SetWidget("clima", v)),
                         TextRow("Cidade do clima", "Ex.: São Paulo. A previsão vem do serviço gratuito Open-Meteo; só o nome da cidade é enviado.", st.WeatherCity, v => { if (v.Trim() != st.WeatherCity) { st.WeatherCity = v.Trim(); dock.Apply("widgets"); } }));
@@ -397,12 +498,13 @@ namespace XerifeDock
                     Card(ButtonRow("Ver como ficou", "Colunas e linhas se ajustam sozinhas ao tamanho do painel.", "Abrir Launchpad", () => dock.OpenLaunchpad()));
                     break;
                 case "Animações":
-                    Card(Segmented("Efeito ao minimizar janelas", new[] { "genio|Gênio", "escala|Escala", "nenhum|Nenhum" }, st.WindowFx, v => { st.WindowFx = v; dock.Apply("fx"); }));
+                    Card(Segmented("Efeito ao minimizar janelas", new[] { "genio|Gênio", "sugar|Sugar", "escala|Escala", "nenhum|Nenhum" }, st.WindowFx, v => { st.WindowFx = v; dock.Apply("fx"); }));
                     Hint("O efeito vale ao minimizar qualquer janela e ao restaurar pelo Dock. Ao abrir e fechar, as janelas usam a animação nativa do Windows (esmaecer e zoom). Se \"Efeitos de animação\" estiver desligado no Windows (Acessibilidade) ou o Modo leve estiver ligado, as animações de janela ficam desativadas. Jogos e apps protegidos (DRM) não permitem a animação.");
                     break;
                 case "Atalhos e cantos":
                     Card(
                         HotkeyRow("Spotlight", st.HkSpotlight, v => { st.HkSpotlight = v; st.Save(); }),
+                        Segmented("Pesquisar ou Perguntar: assistente", AskAI.Ids.Select((id, i) => id + "|" + AskAI.Names[i]).ToArray(), st.AskAi, v => { st.AskAi = v; st.Save(); }),
                         HotkeyRow("Launchpad", st.HkLaunchpad, v => { st.HkLaunchpad = v; st.Save(); }),
                         HotkeyRow("Mission Control", st.HkMission, v => { st.HkMission = v; st.Save(); }),
                         HotkeyRow("Histórico da área de transferência", st.HkClipboard, v => { st.HkClipboard = v; st.Save(); }));
@@ -412,6 +514,12 @@ namespace XerifeDock
                         Toggle("Histórico da área de transferência", "Guarda os últimos 30 textos copiados, só na memória (nada é gravado em disco e senhas de gerenciadores são ignoradas). Escolher um item cola no app.", st.ClipboardHistory, v => { st.ClipboardHistory = v; dock.Apply("atalhos"); Show(page); }),
                         Toggle("Atalhos estilo Mac", "Ctrl+Q encerra o app da frente (como Cmd+Q). Desligado por padrão porque alguns apps usam Ctrl+Q.", st.MacShortcuts, v => { st.MacShortcuts = v; dock.Apply("atalhos"); Show(page); }),
                         Toggle("Visualização Rápida (Espaço)", "Com um arquivo selecionado no Explorador, Espaço mostra imagem, texto ou detalhes. Espaço ou Esc fecha.", st.QuickLook, v => { st.QuickLook = v; dock.Apply("atalhos"); Show(page); }));
+                    content.Children.Add(new TextBlock { Text = "Teclado de Mac", FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 4, 0, 8) });
+                    Card(
+                        Toggle("Alt funciona como ⌘ Command", "O Alt da esquerda fica no lugar do ⌘: Alt+C/V/X copia, cola e recorta, Alt+Z desfaz, Alt+S salva, Alt+W fecha, Alt+Q encerra o app, Alt+H oculta, Alt+← → vão ao começo/fim da linha. O AltGr (Alt da direita) continua normal.", st.AltCmd, v => { st.AltCmd = v; st.Save(); dock.Apply("atalhos"); }),
+                        Toggle("Seletor de apps estilo ⌘Tab", "Alt+Tab mostra os apps abertos em ícones grandes, como no Mac. Com ele aberto: Q encerra o app escolhido, H oculta, Esc cancela.", st.MacSwitcher, v => { st.MacSwitcher = v; st.Save(); dock.Apply("atalhos"); }),
+                        Toggle("Capturas de tela estilo Mac", "Alt+Shift+3: tela inteira · Alt+Shift+4: seleção (Espaço escolhe uma janela) · Alt+Shift+5: barra de captura. Aparece a miniatura no canto: clique para abrir, arraste para levar o arquivo.", st.MacShots, v => { st.MacShots = v; st.Save(); dock.Apply("atalhos"); }),
+                        Picker("Salvar capturas em", new[] { "mesa|Mesa (Área de Trabalho)", "documentos|Documentos", "imagens|Imagens › Capturas de Tela", "copiar|Só copiar (área de transferência)" }, st.ShotsDir, v => { st.ShotsDir = v; st.Save(); }));
                     content.Children.Add(new TextBlock { Text = "Cantos ativos", FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 4, 0, 8) });
                     Card(
                         Picker("Canto superior esquerdo", CornerOpts, st.HotTL, v => { st.HotTL = v; st.Save(); }),
@@ -465,12 +573,19 @@ namespace XerifeDock
                     var lg = Installer.Logo(); if (lg != null) logo.Source = lg;
                     content.Children.Add(logo);
                     content.Children.Add(new TextBlock { Text = "Xerife Dock " + Version + (Settings.Portable ? " (portátil)" : ""), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
-                    content.Children.Add(new TextBlock { Text = "Dock, barra superior, Launchpad, Spotlight, Mission Control e Quick Look no estilo dos Macs atuais, para Windows 10 e 11. Gratuito.", Foreground = sub, TextWrapping = TextWrapping.Wrap });
+                    content.Children.Add(new TextBlock { Text = "Dock, barra superior, Launchpad, Spotlight, Mission Control e Quick Look no estilo dos Macs atuais, para Windows 10 e 11.", Foreground = sub, TextWrapping = TextWrapping.Wrap });
+                    content.Children.Add(new TextBlock { Text = "O Xerife Dock é e continua gratuito e completo, com tudo liberado. Não existe versão paga: o Pix serve só para tirar os anúncios dos patrocinadores.", Foreground = fg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+                    var semAd = new TextBlock { Text = Apoio.SemAnunciosAgora ? "Sem anúncios neste PC ✓" : "Se quiser tirar os anúncios dos patrocinadores: R$ 5 no Pix (ou ative uma chave)", Foreground = accent, Cursor = Cursors.Hand, Margin = new Thickness(0, 6, 0, 0) };
+                    semAd.MouseLeftButtonUp += delegate { Anuncios.OfertaSemAnuncios(); };
+                    content.Children.Add(semAd);
                     content.Children.Add(new TextBlock { Text = "Criado por Xerife Tech", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 4) });
                     var link = new TextBlock { Text = "youtube.com/@xerifetech", Foreground = accent, Cursor = Cursors.Hand };
                     link.MouseLeftButtonUp += delegate { DockController.OpenUrl(DockController.Channel); };
                     content.Children.Add(link);
                     content.Children.Add(new TextBlock { Text = "Não é afiliado à Apple. macOS é marca registrada da Apple Inc. Os ícones e o visual são criações próprias inspiradas no estilo do macOS.", Foreground = sub, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 18, 0, 0) });
+                    break;
+                default:
+                    ShowSystem(p);
                     break;
             }
         }

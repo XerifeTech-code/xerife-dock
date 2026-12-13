@@ -52,6 +52,7 @@ namespace XerifeDock
             }
 
             try { DockController.SetAutostart(false); } catch { }
+            SystemSounds2.Apply(false);   // devolve os sons do Windows que a pessoa usava
             TryDelete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Xerife Dock.lnk"));
             TryDelete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Xerife Dock.lnk"));
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }

@@ -32,7 +32,7 @@ namespace XerifeDock
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
             ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; Width = 360;
             SizeToContent = SizeToContent.Height; Title = "Central de Controle";
-            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"); FontSize = 13;
+            FontFamily = Theme.UiFont; FontSize = 13;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(SliderXaml));
             SourceInitialized += delegate { Native.AddExStyle(new WindowInteropHelper(this).Handle, Native.WS_EX_TOOLWINDOW); };
@@ -190,8 +190,8 @@ namespace XerifeDock
             }
 
             var foot = new Grid { Margin = new Thickness(6, 12, 6, 2) };
-            var footer = new TextBlock { Text = "Configurações do Sistema…", Foreground = sub, Cursor = Cursors.Hand };
-            footer.MouseLeftButtonUp += delegate { Open("ms-settings:"); };
+            var footer = new TextBlock { Text = "Ajustes do Sistema…", Foreground = sub, Cursor = Cursors.Hand };
+            footer.MouseLeftButtonUp += delegate { Hide(); DockController.Instance.OpenSettings("Geral"); };
             var edit = new TextBlock { Text = "Editar controles…", Foreground = sub, Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right };
             edit.MouseLeftButtonUp += delegate { Hide(); DockController.Instance.OpenSettings("Central de Controle"); };
             foot.Children.Add(footer); foot.Children.Add(edit);

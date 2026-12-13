@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
@@ -56,7 +56,7 @@ namespace XerifeDock
     {
         /// <summary>Borda com brilho: forte em cima à esquerda e embaixo à direita, quase nada no meio.</summary>
         public static Brush Rim(bool light)
-        {
+        { if (Theme.HighContrast) { var hc = new SolidColorBrush(light ? Color.FromArgb(150, 0, 0, 0) : Color.FromArgb(200, 255, 255, 255)); hc.Freeze(); return hc; }   // contraste aumentado: borda sólida
             var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
             byte hi = (byte)(light ? 255 : 210), mid = (byte)(light ? 90 : 34), lo = (byte)(light ? 160 : 90);
             b.GradientStops.Add(new GradientStop(Color.FromArgb(hi, 255, 255, 255), 0));
@@ -67,9 +67,27 @@ namespace XerifeDock
             return b;
         }
 
+        /// <summary>
+        /// "Translucidez do vidro" (macOS Golden Gate): 0 = bem transparente, 100 = tingido quase sólido.
+        /// O padrão (35) é o visual de antes. Vale para o Dock, a barra superior, os painéis e os widgets.
+        /// </summary>
+        public static double TintFactor
+        {
+            get
+            {
+                double t = Theme.St != null ? Theme.St.GlassTint : 35;
+                if (Theme.HighContrast) t = Math.Max(t, 80);   // contraste aumentado: vidro bem mais sólido
+                return t <= 35 ? 0.3 + 0.7 * (t / 35.0) : 1 + 3.6 * ((t - 35) / 65.0);
+            }
+        }
+
+        /// <summary>Aplica a translucidez escolhida a um alfa de fundo.</summary>
+        public static byte Alpha(int a) { return (byte)Math.Max(0, Math.Min(255, a * TintFactor)); }
+
         /// <summary>Fundo: reflexo claro no topo que some para baixo.</summary>
         public static Brush Fill(bool light, double k)
         {
+            k *= TintFactor;
             Func<int, byte> A = a => (byte)Math.Max(0, Math.Min(255, a * k));
             var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
             if (light)

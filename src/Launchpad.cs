@@ -53,7 +53,7 @@ namespace XerifeDock
             Title = "Launchpad"; ShowInTaskbar = false; Topmost = true;
             ResizeMode = ResizeMode.NoResize; WindowStyle = WindowStyle.SingleBorderWindow;
             Background = Brushes.Transparent;
-            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+            FontFamily = Theme.UiFont;
             WindowChrome.SetWindowChrome(this, new WindowChrome
             {
                 CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(0),
@@ -199,7 +199,7 @@ namespace XerifeDock
             if (apps.Count == 0) status.Text = "Carregando apps…";
 
             layer.Opacity = 0;
-            zoom.ScaleX = zoom.ScaleY = 0.94;
+            zoom.ScaleX = zoom.ScaleY = 1.08;   // como no Mac: os ícones chegam "de perto" e assentam
             Show();
             Activate();
             if (hwnd != IntPtr.Zero) Native.ForceForeground(hwnd);
@@ -208,7 +208,7 @@ namespace XerifeDock
 
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             layer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
-            var z = new DoubleAnimation(0.94, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 } };
+            var z = new DoubleAnimation(1.08, 1, TimeSpan.FromMilliseconds(420)) { EasingFunction = Spring.Out(0.14) };
             zoom.BeginAnimation(ScaleTransform.ScaleXProperty, z);
             zoom.BeginAnimation(ScaleTransform.ScaleYProperty, z);
         }
@@ -221,7 +221,7 @@ namespace XerifeDock
             var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
             var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease };
             fade.Completed += delegate { Hide(); closing = false; };
-            var z = new DoubleAnimation(0.95, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease };
+            var z = new DoubleAnimation(1.06, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease };
             zoom.BeginAnimation(ScaleTransform.ScaleXProperty, z);
             zoom.BeginAnimation(ScaleTransform.ScaleYProperty, z);
             layer.BeginAnimation(OpacityProperty, fade);
@@ -582,7 +582,7 @@ namespace XerifeDock
             layer.Children.Add(folderOverlay);
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             folderOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
-            var z = new DoubleAnimation(0.85, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 } };
+            var z = new DoubleAnimation(0.85, 1, TimeSpan.FromMilliseconds(380)) { EasingFunction = Spring.Out(0.2) };
             ((ScaleTransform)panel.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, z);
             ((ScaleTransform)panel.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, z);
         }

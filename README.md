@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-1.2.1-0A84FF?style=for-the-badge" alt="Versão 1.2.1">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-1.4.0-0A84FF?style=for-the-badge" alt="Versão 1.4.0">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2B2B2B?style=for-the-badge&logo=windows" alt="Windows 10 e 11">
   <img src="https://img.shields.io/badge/idioma-pt--BR-34C759?style=for-the-badge" alt="Português do Brasil">
   <img src="https://img.shields.io/badge/pre%C3%A7o-gr%C3%A1tis-FF9500?style=for-the-badge" alt="Grátis">
@@ -49,7 +49,7 @@ O **Xerife Dock** é um programa para Windows que traz a experiência do macOS (
 - uma **barra superior** transparente, que reage ao papel de parede e às janelas;
 - **Launchpad**, **Spotlight**, **Mission Control**, **Central de Controle** e **Central de Notificações**;
 - **widgets** na Área de Trabalho, **Stage Manager**, **Mesas**, **protetor de tela** com relógio grande;
-- **22 papéis de parede** originais (claro e escuro), **cursor preto** e **ícones** desenhados no estilo Mac.
+- **56 temas de papel de parede** originais (claro e escuro, dinâmicos pelo sol), **protetor de tela em movimento**, **cursor preto** e **ícones** desenhados no estilo Mac.
 
 Tudo é desenhado do zero: nenhum ícone, imagem ou código da Apple foi usado.
 
@@ -63,7 +63,7 @@ Tudo é desenhado do zero: nenhum ícone, imagem ou código da Apple foi usado.
 | 📦 **Portátil** | [`XerifeDock-Portatil.zip`](../../releases/latest/download/XerifeDock-Portatil.zip) | Descompacte em qualquer pasta ou pendrive e abra o `XerifeDock.exe`. As configurações ficam na pasta `dados`. |
 
 **Os dois já vêm completos**:
-- os **44 papéis de parede em 4K**;
+- os **112 papéis de parede em 4K** (56 temas, claro e escuro) e os 3 vídeos do protetor em movimento;
 - o **instalador oficial do .NET Framework 4.8** da Microsoft, usado só em Windows 10 antigos que ainda não têm esse componente.
 
 Não precisa baixar mais nada.
@@ -250,7 +250,7 @@ Tudo em português, organizado em páginas como os Ajustes do macOS.
   - **Calendário e Relógio vivos**, que mostram o dia e a hora.
 - **Estilos de ícone:** Padrão, Escuro, Transparente e Tingido.
 - **Ícones estilo Mac nas pastas do Windows:** Documentos, Downloads, Imagens, Músicas, Vídeos, Lixeira e Este Computador. Dá para voltar ao normal.
-- **22 papéis de parede originais**, cada um em versão clara e escura. A versão pode seguir o tema ou o horário do dia.
+- **56 temas de papel de parede originais**, cada um em versão clara e escura. A versão pode seguir o tema ou o sol (dinâmico), e dá para usar fotos de uma pasta sua.
 - **Cursor preto estilo Mac** (opcional).
 - **Efeitos sonoros** discretos.
 - **Modo leve** para PCs mais simples.
@@ -367,7 +367,7 @@ Xerife Dock/
 │  ├─ Pastas.cs            estilos de ícone, pastas coloridas, ícones do Windows
 │  ├─ IconStyle.cs         ícones no formato Mac (squircle) e cache
 │  ├─ DrawnIcons.cs        ícones desenhados em código
-│  ├─ Wallpapers*.cs       os 22 papéis de parede
+│  ├─ Wallpapers*.cs, Vividos.cs, Paisagens.cs   os papéis de parede
 │  ├─ Cursors.cs           cursor preto estilo Mac
 │  ├─ Midia.cs             Tocando agora e efeitos sonoros
 │  ├─ SettingsWindow.cs    tela de Configurações
@@ -376,7 +376,7 @@ Xerife Dock/
 │  └─ …                    tema, atalhos, segurança, extras
 ├─ setup/Instalador.cs     o instalador (WPF), com .NET 4.8 e papéis embutidos
 ├─ assets/                 ícone do programa
-├─ Papeis de Parede (4K)/  44 papéis prontos (22 temas × claro/escuro)
+├─ Papeis de Parede (4K)/  112 papéis prontos (56 temas × claro/escuro) + 3 vídeos
 ├─ docs/imagens/           as imagens desta página
 ├─ compilar.bat            compila tudo com o csc.exe do Windows
 ├─ LEIA-ME.md              manual completo em português

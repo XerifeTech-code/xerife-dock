@@ -396,6 +396,13 @@ namespace XerifeDock
             if (GetForegroundWindow() != h) SwitchToThisWindow(h, true);
         }
 
+        /// <summary>Pixels de tela por unidade do WPF (1,0 = 100%; 1,5 = 150%…).</summary>
+        public static double DpiScale()
+        {
+            RECT w; var p = PrimaryMonitor(out w);
+            return Math.Max(0.5, (p.Right - p.Left) / System.Windows.SystemParameters.PrimaryScreenWidth);
+        }
+
         public static RECT PrimaryMonitor(out RECT work)
         {
             var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));

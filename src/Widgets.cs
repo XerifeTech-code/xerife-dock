@@ -19,8 +19,8 @@ namespace XerifeDock
     /// <summary>Widgets na Área de Trabalho (relógio, calendário, sistema e clima), no estilo do macOS.</summary>
     public class DesktopWidgets
     {
-        public static readonly string[] Ids = { "relogio", "calendario", "sistema", "clima" };
-        public static readonly string[] Names = { "Relógio", "Calendário", "Sistema", "Clima" };
+        public static readonly string[] Ids = { "relogio", "relogio_digital", "calendario", "agenda", "notas", "sistema", "clima" };
+        public static readonly string[] Names = { "Relógio", "Relógio Digital", "Calendário", "Agenda", "Notas", "Sistema", "Clima" };
 
         readonly Settings st;
         readonly Dictionary<string, WidgetWindow> open = new Dictionary<string, WidgetWindow>();
@@ -34,7 +34,7 @@ namespace XerifeDock
             timer.Tick += delegate
             {
                 tick++;
-                foreach (var kv in open) if (kv.Key == "relogio" || tick % 5 == 0) kv.Value.Refresh();
+                foreach (var kv in open) if (kv.Key == "relogio" || kv.Key == "relogio_digital" || tick % 5 == 0) kv.Value.Refresh();
             };
         }
 
@@ -135,7 +135,7 @@ namespace XerifeDock
             id = widgetId; st = settings; owner = manager;
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false; ShowActivated = false; SizeToContent = SizeToContent.WidthAndHeight;
-            Title = "Xerife Dock (widget)"; FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+            Title = "Xerife Dock (widget)"; FontFamily = Theme.UiFont;
             SourceInitialized += delegate
             {
                 IntPtr h = new WindowInteropHelper(this).Handle;
@@ -187,6 +187,12 @@ namespace XerifeDock
             {
                 case "relogio": card.Child = Clock(); break;
                 case "calendario": card.Child = Calendar(); break;
+                case "relogio_digital": card.Child = DigitalClock(); break;
+                case "agenda": card.Child = AgendaView(); break;
+                case "notas":
+                    card.Child = NotesView();
+                    card.Background = light ? new LinearGradientBrush(Color.FromArgb(245, 255, 244, 168), Color.FromArgb(240, 255, 231, 120), 90) : new LinearGradientBrush(Color.FromArgb(235, 70, 62, 30), Color.FromArgb(235, 52, 46, 22), 90);
+                    break;
                 case "sistema": card.Child = System_(); break;
                 default: card.Child = WeatherView(); break;
             }
@@ -255,6 +261,95 @@ namespace XerifeDock
                 }
             };
             return root;
+        }
+
+        // ───────── relógio digital, com segundos e data ─────────
+        FrameworkElement DigitalClock()
+        {
+            var pt = new CultureInfo("pt-BR");
+            var root = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var day = new TextBlock { Foreground = new SolidColorBrush(Color.FromRgb(255, 149, 0)), FontSize = 12, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center };
+            var time = new TextBlock { Foreground = fg, FontSize = 46, FontWeight = FontWeights.Light, FontFamily = Theme.DisplayFont, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, -2, 0, -4) };
+            var secs = new TextBlock { Foreground = sub, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center };
+            var date = new TextBlock { Foreground = sub, FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) };
+            root.Children.Add(day); root.Children.Add(time); root.Children.Add(secs); root.Children.Add(date);
+            refresh = () =>
+            {
+                var n = DateTime.Now;
+                day.Text = n.ToString("dddd", pt).ToUpper(pt);
+                time.Text = n.ToString("HH:mm");
+                secs.Text = n.ToString("ss") + " s";
+                date.Text = n.ToString("d 'de' MMMM", pt);
+            };
+            return root;
+        }
+
+        // ───────── agenda: próximos eventos (com lembrete) ─────────
+        FrameworkElement AgendaView()
+        {
+            var pt = new CultureInfo("pt-BR");
+            var root = new DockPanel { Margin = new Thickness(14, 12, 12, 10) };
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var plus = new TextBlock { Text = "+", FontSize = 20, Foreground = Theme.AccentBrush, Cursor = System.Windows.Input.Cursors.Hand, Margin = new Thickness(0, -6, 0, 0), ToolTip = "Novo evento" };
+            plus.MouseLeftButtonDown += (s, e) => { e.Handled = true; if (AgendaStore.Ask(null)) Refresh(); };
+            DockPanel.SetDock(plus, Dock.Right); head.Children.Add(plus);
+            var big = new StackPanel { Orientation = Orientation.Horizontal };
+            var dayNum = new TextBlock { Foreground = fg, FontSize = 30, FontWeight = FontWeights.Light, Margin = new Thickness(0, -6, 8, 0) };
+            var dayName = new TextBlock { Foreground = new SolidColorBrush(Color.FromRgb(255, 59, 48)), FontSize = 11, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+            big.Children.Add(dayNum); big.Children.Add(dayName); head.Children.Add(big);
+            DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
+            var list = new StackPanel(); root.Children.Add(list);
+            string shown = null;
+            refresh = () =>
+            {
+                var evs = AgendaStore.Upcoming(4);
+                string key = DateTime.Today.ToString("yyyyMMdd") + "|" + string.Join(";", evs.Select(x => x.When.ToString("o") + x.Title));
+                if (key == shown) return;
+                shown = key;
+                dayNum.Text = DateTime.Today.Day.ToString(); dayName.Text = DateTime.Today.ToString("dddd", pt).ToUpper(pt);
+                list.Children.Clear();
+                if (evs.Count == 0) list.Children.Add(new TextBlock { Text = "Nenhum evento.\nClique em + para marcar.", Foreground = sub, FontSize = 11.5, TextWrapping = TextWrapping.Wrap });
+                foreach (var ev in evs)
+                {
+                    var e2 = ev;
+                    var row = new DockPanel { Margin = new Thickness(0, 0, 0, 5), Background = Brushes.Transparent };
+                    row.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Background = Theme.AccentBrush, Margin = new Thickness(0, 1, 6, 1) });
+                    var txt = new StackPanel();
+                    txt.Children.Add(new TextBlock { Text = e2.Title, Foreground = fg, FontSize = 11.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                    string when = e2.When.Date == DateTime.Today ? "Hoje" : e2.When.Date == DateTime.Today.AddDays(1) ? "Amanhã" : e2.When.ToString("ddd, d/MM", pt);
+                    txt.Children.Add(new TextBlock { Text = when + " · " + e2.When.ToString("HH:mm"), Foreground = sub, FontSize = 10.5 });
+                    row.Children.Add(txt);
+                    row.MouseRightButtonUp += (s, a) =>
+                    {
+                        a.Handled = true;
+                        var cm = Theme.NewMenu();
+                        var ed = new MenuItem { Header = "Editar…" }; ed.Click += delegate { if (AgendaStore.Ask(e2)) Refresh(); };
+                        var del = new MenuItem { Header = "Apagar evento" }; del.Click += delegate { AgendaStore.Delete(e2); Refresh(); };
+                        cm.Items.Add(ed); cm.Items.Add(del); cm.Placement = PlacementMode.MousePoint; MenuGuard.Attach(cm); cm.IsOpen = true;
+                    };
+                    list.Children.Add(row);
+                }
+            };
+            return root;
+        }
+
+        // ───────── notas (bilhete amarelo): dois cliques para escrever ─────────
+        FrameworkElement NotesView()
+        {
+            var tb = new TextBlock { Foreground = light ? new SolidColorBrush(Color.FromArgb(230, 60, 50, 10)) : fg, FontSize = 13, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(16, 14, 14, 12) };
+            var holder = new Border { Background = Brushes.Transparent, Child = tb, ToolTip = "Dois cliques para escrever" };
+            holder.MouseLeftButtonDown += (s, e) => { if (e.ClickCount == 2) { e.Handled = true; NotesStore.Edit(); Refresh(); } };
+            string shown = null;
+            refresh = () =>
+            {
+                string t = NotesStore.Text;
+                if (t == shown) return;
+                shown = t;
+                bool empty = string.IsNullOrWhiteSpace(t);
+                tb.Text = empty ? "Dois cliques para escrever uma nota." : t;
+                tb.Opacity = empty ? 0.6 : 1;
+            };
+            return holder;
         }
 
         // ───────── sistema: processador, memória e bateria/disco ─────────

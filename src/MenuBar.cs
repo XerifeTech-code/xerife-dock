@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -177,7 +177,7 @@ namespace XerifeDock
             {
                 WindowStyle = WindowStyle.None, AllowsTransparency = true, ResizeMode = ResizeMode.NoResize,
                 ShowInTaskbar = false, Topmost = true, ShowActivated = false, Title = "Xerife Dock (barra superior)",
-                FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), FontSize = 13, Foreground = fg, Background = bgBrush
+                FontFamily = Theme.UiFont, FontSize = 13, Foreground = fg, Background = bgBrush
             };
             TextOptions.SetTextFormattingMode(bar, TextFormattingMode.Display);
             bar.SourceInitialized += delegate
@@ -203,11 +203,8 @@ namespace XerifeDock
             left.Children.Add(logo);
             appName = new TextBlock { FontWeight = FontWeights.Bold, Text = "Área de Trabalho" };
             left.Children.Add(Item(appName, b => ShowMenu(b, AppMenu())));
-            foreach (var t in new[] { "Arquivo", "Editar", "Visualizar", "Janela", "Ajuda" })
-            {
-                string title = t;
-                left.Children.Add(Item(new TextBlock { Text = title }, b => ShowMenu(b, StdMenu(title))));
-            }
+            left.Children.Add(menuTitles);
+            SetMenus(null);
 
             // direita
             // ⌃ = ícones da bandeja do Windows (OneDrive, Discord, antivírus…), mesmo com a barra de tarefas oculta
@@ -382,8 +379,8 @@ namespace XerifeDock
             Color bg;
             if (clear) bg = Color.FromArgb(1, 0, 0, 0);   // 1/255: invisível, mas ainda recebe cliques
             else if (solid) bg = light ? Color.FromArgb(250, 244, 244, 247) : Color.FromArgb(250, 28, 28, 32);
-            else if (Theme.Liquid) bg = light ? Color.FromArgb(88, 250, 250, 252) : Color.FromArgb(72, 18, 18, 22);
-            else bg = light ? Color.FromArgb(120, 246, 246, 248) : Color.FromArgb(95, 16, 16, 20);
+            else if (Theme.Liquid) bg = light ? Color.FromArgb(Glass.Alpha(88), 250, 250, 252) : Color.FromArgb(Glass.Alpha(72), 18, 18, 22);
+            else bg = light ? Color.FromArgb(Glass.Alpha(120), 246, 246, 248) : Color.FromArgb(Glass.Alpha(95), 16, 16, 20);
             bgBrush.BeginAnimation(SolidColorBrush.ColorProperty, new System.Windows.Media.Animation.ColorAnimation(bg, TimeSpan.FromMilliseconds(220)));
             if (barHwnd != IntPtr.Zero) { if (clear || solid) Native.DisableBlur(barHwnd); else Native.EnableBlur(barHwnd); }
             // sem fundo, uma sombra leve mantém o texto legível sobre qualquer papel de parede
@@ -496,6 +493,46 @@ namespace XerifeDock
             if (string.IsNullOrWhiteSpace(name)) name = "Área de Trabalho";
             if (name.Length > 36) name = name.Substring(0, 34) + "…";
             if (appName.Text != name) appName.Text = name;
+            if (h != menusFor) { menusFor = h; SetMenus(h); }
+        }
+
+        // ── menus do app: os de verdade (menu clássico do programa) ou os padrão ──
+        readonly StackPanel menuTitles = new StackPanel { Orientation = Orientation.Horizontal };
+        IntPtr menusFor;
+        string menusKey;
+        static readonly string[] StdTitles = { "Arquivo", "Editar", "Visualizar", "Janela", "Ajuda" };
+
+        void SetMenus(IntPtr? h)
+        {
+            var real = h.HasValue && (st == null || st.RealMenus) ? AppMenus.Titles(h.Value) : new List<string>();
+            string key = real.Count > 0 ? string.Join("|", real.ToArray()) : "";
+            if (h.HasValue && Environment.GetEnvironmentVariable("XDOCK_DEBUG") == "1") Program.Log("menus: janela " + h.Value + " (" + Native.ClassOf(h.Value) + ") → " + (key.Length > 0 ? key : "sem menu clássico"));
+            if (key == menusKey && menuTitles.Children.Count > 0) return;
+            menusKey = key;
+            menuTitles.Children.Clear();
+            if (real.Count == 0)
+            {
+                foreach (var t in StdTitles)
+                {
+                    string title = t;
+                    menuTitles.Children.Add(Item(new TextBlock { Text = title }, b => ShowMenu(b, StdMenu(title))));
+                }
+                return;
+            }
+            IntPtr win = h.Value;
+            foreach (var t in real)
+            {
+                string title = t;
+                menuTitles.Children.Add(Item(new TextBlock { Text = title }, b =>
+                {
+                    var cm = NewMenu();
+                    if (!AppMenus.Fill(win, title, cm.Items, (w, id) => After(60, () => { Native.BringToFront(w); AppMenus.Command(w, id); })))
+                        cm = StdMenu(title);
+                    ShowMenu(b, cm);
+                }));
+            }
+            // "Janela" do Dock sempre no fim (minimizar, encaixar…), como no macOS
+            if (!real.Contains("Janela")) menuTitles.Children.Add(Item(new TextBlock { Text = "Janela" }, b => ShowMenu(b, StdMenu("Janela"))));
         }
 
         void CheckFullscreen()
@@ -616,12 +653,17 @@ namespace XerifeDock
         ContextMenu SystemMenu()
         {
             var cm = NewMenu();
-            cm.Items.Add(MI("Sobre este PC", null, () => Open("ms-settings:about")));
+            cm.Items.Add(MI("Sobre este PC", null, () => AboutPc.Open(DockController.Instance)));
             cm.Items.Add(MI("Configurações do Xerife Dock…", null, () => DockController.Instance.OpenSettings()));
             cm.Items.Add(new Separator());
-            cm.Items.Add(MI("Configurações do Sistema…", null, () => Open("ms-settings:")));
+            cm.Items.Add(MI("Ajustes do Sistema…", null, () => DockController.Instance.OpenSettings("Geral")));
+            cm.Items.Add(MI("Configurações do Windows…", null, () => Open("ms-settings:")));
             cm.Items.Add(MI("Microsoft Store…", null, () => Open(@"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App")));
             cm.Items.Add(new Separator());
+            cm.Items.Add(RecentItems.Menu());
+            cm.Items.Add(new Separator());
+            cm.Items.Add(MI("Finder", null, () => Finder.Open(null)));
+            cm.Items.Add(MI("Monitor de Atividade", null, ActivityMonitor.Open));
             cm.Items.Add(MI("Forçar Encerrar…", "Ctrl+Shift+Esc", () => Open("taskmgr.exe")));
             cm.Items.Add(new Separator());
             cm.Items.Add(MI("Suspender", null, () => Power.SetSuspendState(false, false, false)));

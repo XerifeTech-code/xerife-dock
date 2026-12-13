@@ -85,6 +85,7 @@ namespace XerifeDock
         Launchpad launchpad;
         Spotlight spotlight;
         StackPopup stackPopup;
+        StackFan stackFan;
         Expose expose;
         SettingsWindow settingsWin;
 
@@ -108,6 +109,7 @@ namespace XerifeDock
             SafetyState.StartWatchdog();
 
             st = Settings.Load();
+            try { Theme.LoadFont(st.UiFontName); } catch (Exception ex) { Program.Log("Fonte: " + ex.Message); }
             Theme.St = st;
             IconStyle.UseDrawn = st.DrawnIcons;
             IconLook.Mode = st.IconLook;
@@ -149,20 +151,41 @@ namespace XerifeDock
             Scan();
 
             scanTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
-            scanTimer.Tick += delegate { Scan(); };
+            scanTimer.Tick += delegate
+            {
+                Scan();
+                // leveza: com o PC parado (ninguém mexendo), confere as janelas com menos frequência
+                var want = TimeSpan.FromMilliseconds(ScreenSaver.IdleSeconds() > 30 ? 3000 : 900);
+                if (scanTimer.Interval != want) scanTimer.Interval = want;
+            };
             scanTimer.Start();
 
             var lockTimer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(40) };   // trava: se o Windows reexibir a barra, some de novo na hora
-            lockTimer.Tick += delegate { if (st.HideTaskbar && !Peeking()) Taskbar.KeepHidden(); };
+            lockTimer.Tick += delegate
+            {
+                if (st.HideTaskbar && !Peeking()) Taskbar.KeepHidden();
+                // barra do Windows à mostra: não precisa vigiar 25 vezes por segundo
+                var want = TimeSpan.FromMilliseconds(st.HideTaskbar ? 40 : 1000);
+                if (lockTimer.Interval != want) lockTimer.Interval = want;
+            };
             lockTimer.Start();
 
             var hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-            hideTimer.Tick += delegate { AutoHideTick(); HotCornerTick(); FollowMouseTick(); };
+            POINT lastMouse = new POINT(); int still = 0;
+            hideTimer.Tick += delegate
+            {
+                AutoHideTick(); HotCornerTick(); FollowMouseTick();
+                // mouse parado há uns segundos: confere 4x por segundo em vez de 20 (volta na hora que mexer)
+                POINT m; Native.GetCursorPos(out m);
+                if (m.X == lastMouse.X && m.Y == lastMouse.Y) still++; else { still = 0; lastMouse = m; }
+                var want = TimeSpan.FromMilliseconds(still > 60 && !animating ? 250 : 50);
+                if (hideTimer.Interval != want) hideTimer.Interval = want;
+            };
             hideTimer.Start();
 
             // ícones vivos (relógio, calendário) e lixeira cheia/vazia
             var liveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-            liveTimer.Tick += delegate { RefreshLiveIcons(); BatteryWatch(); if (st.WallpaperMode == "horario") WallpaperPack.Apply(st); };
+            liveTimer.Tick += delegate { RefreshLiveIcons(); BatteryWatch(); if (!WallpaperPack.Shuffle(st) && st.WallpaperMode == "horario") WallpaperPack.Apply(st); };
 
             // notificações, Foco, atividades ao vivo, encaixe de janelas, menu da mesa e protetor de tela
             try { Notifications.Start(st, win.Dispatcher); FocusMode.ApplyWindows(); LiveActivities.Start(); } catch (Exception ex) { Program.Log("Avisos: " + ex); }
@@ -192,6 +215,11 @@ namespace XerifeDock
                 demo.Start();
             }
             liveTimer.Start();
+            // papel por Mesa: ao trocar de Mesa, aplica o papel escolhido para ela
+            VirtualDesktops.Switched += g => win.Dispatcher.BeginInvoke(new Action(() => { if (st.WallpaperDesks.Length > 0) WallpaperPack.Apply(st); }));
+            VirtualDesktops.Watch();
+            try { AgendaStore.Start(); } catch (Exception ex) { Program.Log("Agenda: " + ex.Message); }
+            try { Anuncios.Start(this); } catch (Exception ex) { Program.Log("Anúncios: " + ex.Message); }
 
             holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(480) };
             holdTimer.Tick += delegate { holdTimer.Stop(); OnHold(); };
@@ -209,7 +237,7 @@ namespace XerifeDock
             QuickLook.Enabled = () => st.QuickLook;
             try { QuickLook.Install(); } catch (Exception ex) { Program.Log("Quick Look: " + ex.Message); }
 
-            WallpaperPack.Apply(st);
+            WallpaperChanged();
             if (st.MacCursor) MacCursors.Apply(true);
 
             var upd = new DispatcherTimer { Interval = TimeSpan.FromSeconds(25) };
@@ -267,6 +295,20 @@ namespace XerifeDock
                 if (hotkeys.Register(Hotkeys.Ctrl, 0x51, CloseForegroundApp)) ok.Add("Encerrar app da frente: Ctrl+Q"); else ok.Add("Ctrl+Q (em uso por outro programa)");
             }
             if (st.QuickLook) ok.Add("Visualização Rápida: Espaço com um arquivo selecionado no Explorador");
+            Screenshots.St = st;
+            if (st.MacShots)
+            {
+                int okShot = 0;
+                if (hotkeys.Register(Hotkeys.Alt | Hotkeys.Shift, 0x33, Screenshots.FullScreen)) okShot++;
+                if (hotkeys.Register(Hotkeys.Alt | Hotkeys.Shift, 0x34, () => Screenshots.Selection(false))) okShot++;
+                if (hotkeys.Register(Hotkeys.Alt | Hotkeys.Shift, 0x35, Screenshots.Toolbar)) okShot++;
+                ok.Add("Capturas: Alt+Shift+3 (tela), 4 (seleção), 5 (barra)" + (okShot < 3 ? " (alguma em uso por outro programa)" : ""));
+            }
+            CmdKeys.OwnPid = ownPid;
+            try { CmdKeys.Apply(st.AltCmd, st.MacSwitcher); } catch (Exception ex) { Program.Log("Teclas ⌘: " + ex.Message); }
+            ApplyGestures();
+            if (st.AltCmd) ok.Add("Alt da esquerda = ⌘ Command (Alt+C/V/X/Z/S/W/Q…)");
+            if (st.MacSwitcher) ok.Add("Alt+Tab: seletor de apps estilo ⌘Tab");
             HotkeyStatus = string.Join("\n", ok);
             Program.Log("Atalhos: " + HotkeyStatus.Replace("\n", " | "));
         }
@@ -324,7 +366,7 @@ namespace XerifeDock
                 WindowStyle = WindowStyle.None, AllowsTransparency = true, ResizeMode = ResizeMode.NoResize,
                 Background = Brushes.Transparent, ShowInTaskbar = false, Topmost = true, ShowActivated = false,
                 AllowDrop = true, Title = Program.WindowTitle, Width = 100, Height = 100,
-                FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI")
+                FontFamily = Theme.UiFont
             };
             canvas = new Canvas { RenderTransform = slide };
             win.Content = canvas;
@@ -368,6 +410,8 @@ namespace XerifeDock
             else if (msg == (int)MsgNotif) { handled = true; win.Dispatcher.BeginInvoke(new Action(() => OpenNotifications(new Rect(mon.Right / dpi - 360, mon.Top / dpi + 30, 360, 0)))); }
             else if (msg == (int)MsgCC) { handled = true; win.Dispatcher.BeginInvoke(new Action(() => { if (menuBars.Count > 0) menuBars[0].ToggleCC(); })); }
             else if (msg == (int)MsgSaver) { handled = true; win.Dispatcher.BeginInvoke(new Action(ScreenSaver.Show)); }
+            else if (msg == 0x8000 + 31 && Program.TestMode && fx != null) { handled = true; IntPtr t = w; win.Dispatcher.BeginInvoke(new Action(() => fx.Restore(t, () => Native.BringToFront(t)))); }
+            else if (msg == 0x8000 + 32 && Program.TestMode) { handled = true; int what = (int)w.ToInt64(); win.Dispatcher.BeginInvoke(new Action(() => CmdKeys.Test(what))); }
             else if (msg == 0x8000 + 30 && Program.TestMode) { handled = true; int x = (int)w.ToInt64(), y = (int)l.ToInt64(); win.Dispatcher.BeginInvoke(new Action(() => DesktopMenu.Test(x, y))); }
             else if (msg == (int)MsgClip) { handled = true; win.Dispatcher.BeginInvoke(new Action(OpenClipboard)); }
             else if (msg == (int)MsgTray) { handled = true; win.Dispatcher.BeginInvoke(new Action(PeekTray)); }
@@ -604,6 +648,26 @@ namespace XerifeDock
             foreach (var s in stacks) ((Image)s.Vis).Source = StackIcon(s);
         }
 
+        /// <summary>
+        /// Ícone de um app que acabou de abrir. Se ainda não está no cache, mostra o genérico na hora e
+        /// desenha o de verdade numa thread de fundo (o Dock não trava esperando o Windows entregar o ícone).
+        /// </summary>
+        Image IconVisual(string target, string name)
+        {
+            if (IconStyle.IsCached(target)) return MakeImage(IconStyle.MacIcon(target, name) ?? GenericIcon(name));
+            var img = MakeImage(GenericIcon(name));
+            var th = new System.Threading.Thread(() =>
+            {
+                BitmapSource b = null;
+                try { b = IconStyle.MacIcon(target, name); if (b != null && !b.IsFrozen && b.CanFreeze) b.Freeze(); } catch { b = null; }
+                if (b != null && b.IsFrozen) img.Dispatcher.BeginInvoke(new Action(() => img.Source = b));
+                else img.Dispatcher.BeginInvoke(new Action(() => { var s = IconStyle.MacIcon(target, name); if (s != null) img.Source = s; }), DispatcherPriority.Background);
+            }) { IsBackground = true, Name = "Ícone" };
+            th.SetApartmentState(System.Threading.ApartmentState.STA);
+            th.Start();
+            return img;
+        }
+
         Image MakeImage(ImageSource src)
         {
             var img = new Image { Source = src, Stretch = Stretch.Uniform };
@@ -652,7 +716,7 @@ namespace XerifeDock
                     if (target == null) continue;
                     it = new DockItem { Name = name, Target = target, IconName = target, Key = g.Key, MatchAumid = w.Aumid, MatchExe = packaged ? null : w.Exe };
                     it.Live = IconStyle.UseDrawn && DrawnIcons.IsLive(target, name);
-                    it.Vis = MakeImage(IconStyle.MacIcon(target, name) ?? GenericIcon(name));
+                    it.Vis = IconVisual(target, name);
                 }
                 it.Windows = g.Value.Select(x => x.Hwnd).ToList();
                 newExtras.Add(it);
@@ -683,6 +747,15 @@ namespace XerifeDock
                 {
                     it.LaunchPending = false;
                     double bt = (DateTime.Now - it.BounceStart).TotalSeconds;
+                    // a janela nova "sai" do ícone (só quando ela aparece logo depois do clique)
+                    if (bt < 6 && !st.Lite && SystemParameters.ClientAreaAnimation && st.WindowFx != "nenhum")
+                        try
+                        {
+                            IntPtr nw = it.Windows[it.Windows.Count - 1]; RECT wr;
+                            RECT? ir = IconRectForWindow(nw);
+                            if (ir.HasValue && Native.GetWindowRect(nw, out wr) && !Native.IsIconic(nw)) OpenZoom.Play(ir.Value, wr);
+                        }
+                        catch { }
                     it.BounceEnd = Math.Ceiling(bt / 0.55) * 0.55;
                 }
 
@@ -1224,6 +1297,7 @@ namespace XerifeDock
         void Launch(DockItem it)
         {
             string t = it.Target;
+            if (st.OwnFinder && it.Kind == "app" && string.Equals(Path.GetFileName(t), "explorer.exe", StringComparison.OrdinalIgnoreCase)) { Finder.Open(null); return; }
             if (it.Kind == "app")
             {
                 it.BounceStart = DateTime.Now; it.LaunchPending = true; it.LaunchWinCount = it.Windows.Count; it.BounceEnd = 0;
@@ -1386,6 +1460,52 @@ namespace XerifeDock
             expose.ShowFor("Mission Control", wins, center, -1, dpi);
         }
 
+        /// <summary>App Exposé: só as janelas do app da frente.</summary>
+        /// <summary>Papel novo: aplica, liga/desliga o vídeo e (se pedido) ajusta a cor de destaque.</summary>
+        public void WallpaperChanged()
+        {
+            WallpaperPack.Apply(st);
+            try { LiveWallpaper.Apply(st); } catch (Exception ex) { Program.Log("Papel em movimento: " + ex.Message); }
+            if (st.WallpaperAccent && string.IsNullOrEmpty(st.WallpaperVideo))
+            {
+                string a = WallpaperPack.AccentFromWallpaper();
+                if (a != null && a != st.Accent) { st.Accent = a; st.Save(); Apply("vidro"); }
+            }
+        }
+
+        public void OpenAppExpose()
+        {
+            if (expose == null) expose = new Expose();
+            if (expose.IsVisible) { expose.Dismiss(); return; }
+            IntPtr fg = Native.GetForegroundWindow();
+            uint pid; Native.GetWindowThreadProcessId(fg, out pid);
+            string exe = Tracker.ExePath(pid);
+            var all = Tracker.Scan(ownPid);
+            var mine = all.Where(w => string.Equals(w.Exe, exe, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (mine.Count == 0) { OpenMission(); return; }
+            var center = new Rect(mon.Left / dpi, mon.Top / dpi, (mon.Right - mon.Left) / dpi, (mon.Bottom - mon.Top) / dpi);
+            string name = System.IO.Path.GetFileNameWithoutExtension(exe ?? "");
+            try { var fi = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe); if (!string.IsNullOrWhiteSpace(fi.FileDescription)) name = fi.FileDescription; } catch { }
+            expose.ShowFor(name, mine.Select(w => w.Hwnd).ToList(), center, -1, dpi);
+        }
+
+        /// <summary>Gestos de três dedos no touchpad (opcional).</summary>
+        void ApplyGestures()
+        {
+            try
+            {
+                TouchpadGestures.Debug = Environment.GetEnvironmentVariable("XDOCK_DEBUG") == "1";
+                TouchpadGestures.Apply(st.Gestures, dir => win.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (dir == "cima") { if (expose == null || !expose.IsVisible) OpenMission(); }
+                    else if (dir == "baixo") { if (expose != null && expose.IsVisible) expose.Dismiss(); else OpenAppExpose(); }
+                    else if (dir == "esquerda") Keys.Press(Keys.Ctrl, Keys.Win, Keys.Right);   // dedos para a esquerda: vai para a Mesa da direita (como no Mac)
+                    else if (dir == "direita") Keys.Press(Keys.Ctrl, Keys.Win, Keys.Left);
+                })));
+            }
+            catch (Exception ex) { Program.Log("Gestos: " + ex.Message); }
+        }
+
         /// <summary>Ctrl+Q (opcional): encerra o app da frente, como Cmd+Q no Mac.</summary>
         void CloseForegroundApp()
         {
@@ -1433,11 +1553,34 @@ namespace XerifeDock
             }
         }
 
+        /// <summary>Só para testes: abre a primeira pilha do Dock no modo pedido.</summary>
+        public void TestStack(string mode)
+        {
+            var it = stacks.FirstOrDefault();
+            if (it == null) return;
+            string old = st.StackView; st.StackView = mode;
+            if (stackPopup != null && stackPopup.IsVisible) stackPopup.Dismiss();
+            if (stackFan != null && stackFan.IsVisible) stackFan.Dismiss();
+            ShowStack(it);
+            st.StackView = old;
+        }
+
         void ShowStack(DockItem it)
         {
             if (stackPopup == null) stackPopup = new StackPopup();
+            if (stackFan == null) stackFan = new StackFan();
             if (stackPopup.IsVisible) { stackPopup.Dismiss(); return; }
-            stackPopup.ShowFor(it.Name, it.Target, ToScreenDip(IconCanvasRect(it)), edge);
+            if (stackFan.IsVisible) { stackFan.Dismiss(); return; }
+            // automático (como no Mac): leque com poucos itens e Dock embaixo; grade com muitos
+            string mode = st.StackView;
+            if (mode == "auto")
+            {
+                int count = 0; try { count = Directory.EnumerateFileSystemEntries(it.Target).Take(StackFan.MaxItems + 1).Count(); } catch { }
+                mode = edge == 0 && count > 0 && count <= StackFan.MaxItems ? "leque" : "grade";
+            }
+            if (mode == "leque" && edge != 0) mode = "grade";   // leque só sobe: com o Dock do lado, usa grade
+            if (mode == "leque") stackFan.ShowFor(it.Target, ToScreenDip(IconCanvasRect(it)), st.StackSort);
+            else stackPopup.ShowFor(it.Name, it.Target, ToScreenDip(IconCanvasRect(it)), edge, mode, st.StackSort);
         }
 
         void ShowExpose(DockItem it)
@@ -1489,6 +1632,25 @@ namespace XerifeDock
                 var target = it;
                 cm.Items.Add(Title(it.Name));
                 cm.Items.Add(Item("Abrir pilha", () => ShowStack(target)));
+                var viewAs = new MenuItem { Header = "Ver como" };
+                foreach (var v in new[] { "auto|Automático", "leque|Leque", "grade|Grade", "lista|Lista" })
+                {
+                    var p = v.Split('|'); string id = p[0];
+                    viewAs.Items.Add(Item(p[1], () => { st.StackView = id; st.Save(); }, st.StackView == id));
+                }
+                cm.Items.Add(viewAs);
+                var sortBy = new MenuItem { Header = "Ordenar por" };
+                foreach (var v in new[] { "data|Data de modificação", "nome|Nome", "tipo|Tipo" })
+                {
+                    var p = v.Split('|'); string id = p[0];
+                    sortBy.Items.Add(Item(p[1], () => { st.StackSort = id; st.Save(); }, st.StackSort == id));
+                }
+                cm.Items.Add(sortBy);
+                if (Directory.Exists(it.Target)) cm.Items.Add(Item("Compartilhar o arquivo mais novo…", () =>
+                {
+                    var newest = StackItems.Entries(target.Target, "data", 5).FirstOrDefault(File.Exists);
+                    if (newest != null) ShareSheet.File(newest);
+                }));
                 cm.Items.Add(Item("Abrir no Explorador", () => Process.Start("explorer.exe", "\"" + target.Target + "\"")));
                 cm.Items.Add(new Separator());
                 var colors = new MenuItem { Header = "Cor da pasta" };
@@ -1593,7 +1755,7 @@ namespace XerifeDock
                 case "atalhos":
                     RegisterHotkeys(); break;
                 case "papel":
-                    WallpaperPack.Apply(st); break;
+                    WallpaperChanged(); break;
                 case "cursor":
                     MacCursors.Apply(st.MacCursor); break;
                 case "posicao":
@@ -1630,6 +1792,8 @@ namespace XerifeDock
                     ApplyTaskbarMode(); break;
                 case "fx":
                     if (fx != null) fx.ApplyMode(); break;
+                case "gestos":
+                    ApplyGestures(); break;
             }
             StartAnim();
         }
@@ -1693,6 +1857,8 @@ namespace XerifeDock
             try { if (hotkeys != null) hotkeys.Clear(); } catch { }
             if (fx != null) fx.Stop();
             try { QuickLook.Uninstall(); } catch { }
+            try { CmdKeys.Uninstall(); } catch { }
+            try { TouchpadGestures.Apply(false, null); } catch { }  try { LiveWallpaper.Stop(); } catch { }
             StopMenuBars();
             try { Notifications.Stop(); Snap.Stop(); DesktopMenu.Stop(); FocusMode.Restore(); ScreenSaver.Hide(); } catch { }
             try { Media.Stop(); ClipboardHistory.Stop(); if (widgets != null) widgets.Close(); if (stage != null) stage.Apply(false); } catch { }
@@ -1722,7 +1888,7 @@ namespace XerifeDock
         {
             // opacidade ajustável; no modo leve (sem vidro) o fundo fica mais sólido
             double k = st.BgOpacityPct / 100.0 * (UseGlass() ? 1.0 : 1.8);
-            Func<int, byte> A = a => (byte)Math.Max(0, Math.Min(255, a * k));
+            Func<int, byte> A = a => (byte)Math.Max(0, Math.Min(255, a * k * Glass.TintFactor));
             if (pill != null) pill.SetVisible(UseGlass() && !fullscreenHidden);
             bool liquid = Theme.Liquid;
             pillBg.BorderThickness = new Thickness(liquid ? 1.2 : 1);
