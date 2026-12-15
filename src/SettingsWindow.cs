@@ -18,7 +18,7 @@ namespace XerifeDock
     /// <summary>Tela de Configurações do Xerife Dock (estilo Ajustes do macOS, tudo em pt-BR).</summary>
     public partial class SettingsWindow : Window
     {
-        public const string Version = "1.4.0";
+        public const string Version = "1.4.1";
         readonly DockController dock;
         readonly Settings st;
         readonly StackPanel content = new StackPanel { Margin = new Thickness(28, 18, 28, 28) };
@@ -70,7 +70,7 @@ namespace XerifeDock
             root.Children.Add(side);
             scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 30, 0, 0) };
             var right = new DockPanel();
-            if (!welcome) { var ad = AdStrip(); DockPanel.SetDock(ad, System.Windows.Controls.Dock.Bottom); right.Children.Add(ad); }
+            { var ad = AdStrip(); DockPanel.SetDock(ad, System.Windows.Controls.Dock.Bottom); right.Children.Add(ad); }   // faixa do patrocinador fixa, também na tela de boas-vindas
             right.Children.Add(scroll);
             Grid.SetColumn(right, 1);
             root.Children.Add(right);
